@@ -1,5 +1,5 @@
 /* Golfama service worker: works offline once loaded. Bump VERSION when you upload new files. */
-const VERSION = 'golfama-v1';
+const VERSION = 'golfama-v2';
 const SHELL = ['./', 'index.html', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'];
 const TILES = 'golfama-tiles', MAX_TILES = 2500;
