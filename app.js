@@ -190,12 +190,13 @@ function startGPS() {
   if (watchId != null) return; if (!navigator.geolocation) { gpsMsg = 'This browser has no GPS access.'; return; }
   watchId = navigator.geolocation.watchPosition(p => {
     const prev = pos; pos = {pt: [p.coords.latitude, p.coords.longitude], acc: p.coords.accuracy, t: Date.now()}; gpsMsg = '';
-    if (!prev || dist(prev.pt, pos.pt) > 2) schedLive(); if (onCourse()) fetchWx(pos.pt);
+    if (!prev || dist(prev.pt, pos.pt) > 3 || !onCourse()) schedLive(); if (onCourse()) fetchWx(pos.pt);
   }, err => { gpsMsg = err.code === 1 ? 'Location is off for Golfama. Turn it on in Settings › Privacy › Location Services › Safari Websites.' : 'Waiting for GPS…'; schedLive(); },
   {enableHighAccuracy: true, maximumAge: 2000, timeout: 25000});
 }
 function stopGPS() { if (watchId != null && navigator.geolocation) navigator.geolocation.clearWatch(watchId); watchId = null; }
-let rafQ = false; function schedLive() { if (rafQ) return; rafQ = true; requestAnimationFrame(() => { rafQ = false; updateLive(); if (tab === 'haz') renderPanel(); }); }
+let liveT = null, liveAt = 0, hazAt = 0;
+function schedLive() { if (liveT) return; const wait = Math.max(0, 700 - (Date.now() - liveAt)); liveT = setTimeout(() => { liveT = null; liveAt = Date.now(); safe(() => { updateLive(); if (tab === 'haz' && $('#sheet').classList.contains('open') && Date.now() - hazAt > 2500) { hazAt = Date.now(); renderPanel(); } }); }, wait); }
 let lock = null;
 async function wake(on) { try { if (on && prefs.wake && 'wakeLock' in navigator && !lock && !document.hidden) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } else if (!on && lock) { await lock.release(); lock = null; } } catch (e) { lock = null; } }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && active() && curView === 'play') wake(true); });
@@ -205,17 +206,18 @@ let map = null, lyr = {}, G = {};
 const LL = p => [p[0], p[1]];
 function ensureMap() {
   if (map) return map; if (typeof L === 'undefined') return null;
-  map = L.map('map', {zoomControl: false, attributionControl: true, tapTolerance: 20});
+  const m = L.map('map', {zoomControl: false, attributionControl: true, tapTolerance: 20, preferCanvas: true, fadeAnimation: false});
+  m.setView([-37.81, 144.96], 12);
   lyr.sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom: 20, maxNativeZoom: 19, attribution: 'Imagery © Esri'});
   lyr.map = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 20, maxNativeZoom: 19, attribution: '© OpenStreetMap'});
-  (lyr[prefs.layer] || lyr.sat).addTo(map);
-  G.course = L.layerGroup().addTo(map); G.hole = L.layerGroup().addTo(map); G.live = L.layerGroup().addTo(map);
-  map.on('click', onMapClick);
-  return map;
+  (lyr[prefs.layer] || lyr.sat).addTo(m);
+  G.course = L.layerGroup().addTo(m); G.hole = L.layerGroup().addTo(m); G.live = L.layerGroup().addTo(m);
+  m.on('click', e => safe(() => onMapClick(e)));
+  map = m; return map;
 }
 const lbl = (p, html, c = '') => L.marker(LL(p), {icon: L.divIcon({className: 'lw', html: `<div class="lbl ${c}">${html}</div>`, iconSize: [0, 0]}), interactive: false, keyboard: false});
 function drawHole(fit) {
-  const m = ensureMap(), r = active(); if (!m || !r) return;
+  const m = ensureMap(), r = active(); if (!m || !r || !G.hole) return;
   G.course.clearLayers(); G.hole.clearLayers();
   const c = courseOf(r), h = ch(r, cur);
   if (c && c.feat) { c.feat.greens.forEach(p => L.polygon(p, {color: '#9be38f', weight: 1, fillOpacity: .08, interactive: false}).addTo(G.course)); }
@@ -273,7 +275,7 @@ function hazardsFrom(P, C, h) {
   return out.sort((a, b) => a.reach - b.reach);
 }
 function updateLive() {
-  const r = active(); if (!r || curView !== 'play' || !map) { renderMapOverlays(); return; }
+  const r = active(); if (!r || curView !== 'play' || !map || !G.live) { renderMapOverlays(); return; }
   G.live.clearLayers();
   const P = here(), C = greenC(r, cur), h = ch(r, cur), hr = r.holes[cur];
   // shots this hole
@@ -316,9 +318,11 @@ function renderMapOverlays() {
   else if (pos && !onCourse() && courseOf(r)) note = 'You’re not at this course, so distances are from the tee.';
   else if (!pos) note = 'Finding your location…';
   const nx = nearTee(); if (!note && nx != null) note = `You’re on the tee of hole ${nx + 1}<button data-act="goto" data-i="${nx}">Go</button>`;
-  gn.hidden = !note || !!editTool; gn.innerHTML = note;
+  gn.hidden = !note || !!editTool; if (gn.dataset.v !== note) { gn.innerHTML = note; gn.dataset.v = note; }
   if (pos && pos.acc > 25 && !gpsMsg && onCourse() && !nx) { gn.hidden = false; gn.textContent = `GPS accuracy ±${show(pos.acc)} ${U()}`; }
-  $('#shotClub').innerHTML = `<option value="">Club…</option>` + prefs.clubs.map(c => `<option ${c.name === shotClub ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
+  const sc = $('#shotClub'), sig = prefs.clubs.map(c => c.name).join('|');
+  if (sc.dataset.sig !== sig) { sc.innerHTML = `<option value="">Club…</option>` + prefs.clubs.map(c => `<option>${esc(c.name)}</option>`).join(''); sc.dataset.sig = sig; }
+  if (document.activeElement !== sc && sc.value !== shotClub) sc.value = shotClub;
   $('#act').hidden = !prefs.track; $('#bGreen').hidden = !(r.holes[cur].shots || []).some(s => !s.to);
 }
 function nearTee() { const r = active(); if (!r || !onCourse()) return null; for (let i = 0; i < r.holes.length; i++) { if (i === cur) continue; const h = ch(r, i); if (h && h.tee && dist(pos.pt, h.tee) < 22 && (r.holes[cur].strokes != null || i === cur + 1)) return i; } return null; }
@@ -462,6 +466,22 @@ function renderPlay() {
   else { setTimeout(() => { map.invalidateSize(); drawHole(true); updateLive(); }, 30); }
   const c = ch(r, cur), ref = (c && c.green && c.green.center) || (courseOf(r) || {}).center || (pos && pos.pt); if (ref && ref[0]) fetchWx(ref);
   renderPanel(); renderEditBar();
+}
+function openMenu() {
+  const r = active(); if (!r) return; const s = summ(r), m = $('#modal');
+  m.innerHTML = `<div class="mbox" role="dialog" aria-modal="true" aria-labelledby="mt"><h3 id="mt">Round options</h3><p class="small">${esc(r.course)} · ${s.n} hole${s.n === 1 ? '' : 's'} scored${s.n ? ` · ${s.g} (${tp(s.toPar)})` : ''}</p>
+  <div class="mlist">${r.done ? `<button class="btn y" data-act="mfinish">Done editing</button>` : `<button class="btn y" data-act="mfinish" ${s.n ? '' : 'disabled'}>Finish and save round</button>
+  <button class="btn warn" data-act="mdiscard">${armed === 'mdiscard' ? 'Tap again to delete this round' : 'Cancel round and start again'}</button>`}
+  <button class="btn alt" data-act="mx">Keep playing</button></div></div>`;
+  m.hidden = false;
+}
+function closeMenu() { $('#modal').hidden = true; if (armed === 'mdiscard') armed = null; }
+function endRound(r, keep) {
+  closeMenu(); setSheet(false); editTool = ''; tgt = null; tab = 'score'; shotClubSet = false;
+  if (keep) { r.done = true; prefs.activeId = null; openId = r.id; save(); flash('Round saved'); location.hash = '#rounds'; return; }
+  rounds = rounds.filter(x => x.id !== r.id); prefs.activeId = null; save();
+  setup = {stage: 'pick', msg: '', results: [], courseId: null, opt: 0, busy: false};
+  flash('Round cancelled'); if (location.hash !== '#play') location.hash = '#play'; else { renderPlay(); scrollTo(0, 0); }
 }
 function setSheet(open) { const s = $('#sheet'); s.classList.toggle('open', open); $('#grab').setAttribute('aria-expanded', open); $('#grab').setAttribute('aria-label', open ? 'Show less' : 'Show more'); $('#bEdit').setAttribute('aria-pressed', open && tab === 'edit'); }
 function renderQuick() {
@@ -671,10 +691,17 @@ function renderBag() {
   plOut();
 }
 
+/* ================= safety net ================= */
+let lastErr = 0;
+function report(e) { try { console.error(e); } catch (x) {} if (Date.now() - lastErr > 4000) { lastErr = Date.now(); flash('Something went wrong: ' + ((e && e.message) || e) + '. Your round is saved.'); } }
+function safe(f) { try { return f(); } catch (e) { report(e); } }
+addEventListener('error', e => { if (e.message && !/Script error/.test(e.message)) report(e.error || e.message); });
+
 /* ================= router ================= */
 let curView = 'play';
 const VIEWS = {play: renderPlay, rounds: renderRounds, stats: renderStats, bag: renderBag};
-function route() {
+function route() { safe(routeInner); }
+function routeInner() {
   let v = location.hash.slice(1); if (!VIEWS[v]) v = 'play'; curView = v;
   $$('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
   $$('.tabbar a').forEach(a => { if (a.getAttribute('href') === '#' + v) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
@@ -685,26 +712,32 @@ addEventListener('hashchange', () => { armed = null; route(); scrollTo(0, 0); })
 let ft; function flash(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(ft); ft = setTimeout(() => e.classList.remove('on'), 2400); }
 
 /* ================= events ================= */
-$('#hPrev').onclick = () => goHole(cur - 1);
-$('#hNext').onclick = () => goHole(cur + 1);
-$('#bMark').onclick = () => markShot(false);
-$('#bGreen').onclick = () => markShot(true);
-$('#bFit').onclick = () => fitHole();
+$('#hPrev').onclick = () => safe(() => goHole(cur - 1));
+$('#hNext').onclick = () => safe(() => goHole(cur + 1));
+$('#bMark').onclick = () => safe(() => markShot(false));
+$('#bGreen').onclick = () => safe(() => markShot(true));
+$('#bFit').onclick = () => safe(() => fitHole());
 $('#grab').onclick = () => { const o = !$('#sheet').classList.contains('open'); setSheet(o); if (o) renderPanel(); };
 { let y0 = null; const sh = $('#sheet');
   sh.addEventListener('touchstart', e => { const t = e.target; if (t.closest('.more') && sh.classList.contains('open') && $('.more').scrollTop > 0) { y0 = null; return; } if (t.closest('input,select')) { y0 = null; return; } y0 = e.touches[0].clientY; }, {passive: true});
   sh.addEventListener('touchend', e => { if (y0 == null) return; const dy = e.changedTouches[0].clientY - y0; y0 = null; if (dy < -40 && !sh.classList.contains('open')) { setSheet(true); renderPanel(); } else if (dy > 50 && sh.classList.contains('open')) setSheet(false); }, {passive: true}); }
+$('#bMenu').onclick = () => safe(openMenu);
+$('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeMenu(); });
 $('#bEdit').onclick = () => { const o = $('#sheet').classList.contains('open') && tab === 'edit'; if (o) { editTool = ''; setSheet(false); } else { tab = 'edit'; $$('#tabs button').forEach(x => x.setAttribute('aria-selected', x.dataset.tab === 'edit')); setSheet(true); } renderPanel(); renderEditBar(); renderMapOverlays(); };
 $('#bLayer').onclick = () => { if (!map) return; prefs.layer = prefs.layer === 'sat' ? 'map' : 'sat'; save(); Object.values(lyr).forEach(l => map.removeLayer(l)); lyr[prefs.layer].addTo(map); };
 $('#shotClub').onchange = e => { shotClub = e.target.value; shotClubSet = true; };
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; tab = b.dataset.tab; if (tab !== 'edit') editTool = ''; $$('#tabs button').forEach(x => x.setAttribute('aria-selected', x === b)); setSheet(true); renderPanel(); renderEditBar(); renderMapOverlays(); });
 
-document.addEventListener('click', e => {
+document.addEventListener('click', e => safe(() => onClick(e)));
+function onClick(e) {
   const o = e.target.closest('[data-opt]'); if (o) { setup.opt = +o.dataset.opt; $$('#st-opt button').forEach(b => b.setAttribute('aria-pressed', b === o)); const n = (courses[setup.courseId].holes.length >= 18 ? [18, 9, 9, 9] : [courses[setup.courseId].holes.length])[setup.opt]; const hc = Math.round(prefs.hcp); $('#st-hcp').value = n < 18 ? Math.round(hc / 2) : hc; return; }
   const b = e.target.closest('[data-act]'); if (!b) return;
   const act = b.dataset.act, r = active(), h = r && r.holes[cur];
-  if (!['discard', 'del', 'rmclub', 'rmcourse'].includes(act)) armed = null;
+  if (!['discard', 'del', 'rmclub', 'rmcourse', 'mdiscard'].includes(act)) armed = null;
   switch (act) {
+    case 'mx': closeMenu(); break;
+    case 'mfinish': if (r) endRound(r, true); break;
+    case 'mdiscard': if (armed !== 'mdiscard') { armed = 'mdiscard'; openMenu(); break; } armed = null; if (r) endRound(r, false); break;
     case 'near': findNear(); break;
     case 'pick': loadCourse(setup.results[+b.dataset.i]); break;
     case 'usecourse': setup.courseId = b.dataset.id; setup.stage = 'confirm'; setup.opt = 0; renderSetup(); break;
@@ -717,9 +750,9 @@ document.addEventListener('click', e => {
     case 'prev': goHole(cur - 1); break;
     case 'next': goHole(cur + 1); break;
     case 'finish': if (!r.holes.some(x => x.strokes != null)) { flash('Score at least one hole first'); break; }
-      r.done = true; prefs.activeId = null; openId = r.id; save(); setSheet(false); flash('Round saved'); location.hash = '#rounds'; break;
+      endRound(r, true); break;
     case 'discard': if (armed !== 'discard') { armed = 'discard'; renderPanel(); break; }
-      armed = null; prefs.activeId = null; rounds = rounds.filter(x => x.id !== r.id); save(); flash('Round discarded'); renderPlay(); break;
+      armed = null; endRound(r, false); break;
     case 'rmshot': h.shots.splice(+b.dataset.i, 1); save(); renderPanel(); updateLive(); break;
     case 'wx': { const P = here(); const C = greenC(r, cur); fetchWx((P && P.pt) || C || (courseOf(r) || {}).center, true); flash('Getting the weather…'); break; }
     case 'tool': editTool = editTool === b.dataset.v ? '' : b.dataset.v; if (editTool) setSheet(false); renderPanel(); renderEditBar(); break;
@@ -741,7 +774,7 @@ document.addEventListener('click', e => {
     case 'install': if (installEvt) { installEvt.prompt(); installEvt = null; } break;
     case 'backup': { const blob = new Blob([JSON.stringify({app: 'golfama', v: 2, prefs, rounds, courses}, null, 1)], {type: 'application/json'}); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `golfama-backup-${today()}.json`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); break; }
   }
-});
+}
 function renderHoleInfo() { const r = active(); if (!r) return; const h = r.holes[cur], s = summ(r); $('#hInfo').innerHTML = `<b>Hole ${(r.start || 0) + cur + 1}</b><span>Par ${h.par} · ${s.n ? `${tp(s.toPar)} thru ${s.n}` : 'SI ' + (h.si || '–')}</span>`; $('#hPrev').disabled = cur === 0; $('#hNext').disabled = cur === r.holes.length - 1; }
 function reopen(id) { const d = document.querySelector(`details.club[data-id="${id}"]`); if (d) d.open = true; }
 document.addEventListener('submit', e => {
@@ -766,6 +799,10 @@ document.addEventListener('change', e => {
 });
 
 /* ================= start ================= */
+const BUILD = '3';
+{ const mb = document.querySelector('meta[name=golfama-build]'); const hb = mb && mb.content;
+  if (hb !== BUILD) { let tried = null; try { tried = sessionStorage.getItem('golfama.reload'); } catch (e) {}
+    if (tried !== BUILD) { try { sessionStorage.setItem('golfama.reload', BUILD); } catch (e) {} if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.update())); setTimeout(() => location.reload(), 300); } } }
 load(); sortRounds();
 if (prefs.activeId && !active()) prefs.activeId = null;
 const a0 = active(); if (a0) { const i = a0.holes.findIndex(x => x.strokes == null); cur = i < 0 ? 0 : i; }

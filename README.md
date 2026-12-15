@@ -15,8 +15,9 @@ Runs in Safari and installs to your iPhone home screen. Your rounds stay on your
    and allow location **While Using the App**.
 
 ## Updating later
-Upload the new files over the old ones, and change `VERSION` in `sw.js` (e.g. `golfama-v2`)
-so phones pick up the update.
+Upload all the new files over the old ones, in one go. GitHub can take up to 10 minutes to
+serve the new version; Golfama notices and reloads itself once it has the new files.
+If it still looks old, swipe the app closed and open it again.
 
 ## Free services it uses
 - Course layouts: OpenStreetMap (Overpass API), © OpenStreetMap contributors

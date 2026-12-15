@@ -7,6 +7,7 @@
 <meta name="description" content="Golfama: free golf GPS, hole maps, plays-like distances, shot tracking, scoring and stats.">
 <meta name="theme-color" content="#060f0a">
 <meta name="color-scheme" content="dark">
+<meta name="golfama-build" content="3">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -36,14 +37,14 @@ button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
 .scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-.gl{background:var(--glass);-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);border:1px solid var(--line2);box-shadow:var(--shadow)}
+.gl{background:rgba(9,20,14,.9);border:1px solid var(--line2);box-shadow:0 6px 18px rgba(0,0,0,.35)}
 
 /* tab bar */
-.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:2000;height:var(--tabh);padding:6px 8px env(safe-area-inset-bottom);display:flex;justify-content:space-around;background:rgba(6,15,10,.82);-webkit-backdrop-filter:blur(20px) saturate(160%);backdrop-filter:blur(20px) saturate(160%);border-top:1px solid var(--line)}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:2000;height:var(--tabh);padding:6px 8px env(safe-area-inset-bottom);display:flex;justify-content:space-around;background:#070f0b;border-top:1px solid var(--line)}
 .tabbar a{flex:1;max-width:120px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--dim);text-decoration:none;font-size:11px;font-weight:600;border-radius:14px}
 .tabbar a svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .tabbar a[aria-current=page]{color:var(--acc)}
-.tabbar a[aria-current=page] svg{filter:drop-shadow(0 0 8px rgba(255,212,71,.45))}
+
 
 /* page chrome */
 .view{display:none;padding-bottom:40px}.view.on{display:block}
@@ -115,7 +116,7 @@ input[type=date]{min-height:48px}
 .hole .hi b{display:block;font:800 30px "Barlow Condensed",sans-serif;line-height:1}
 .hole .hi span{font-size:12px;color:var(--mute);font-weight:600;white-space:nowrap}
 .yd{border-radius:22px;padding:10px 16px 10px;text-align:center;min-width:128px}
-.yd .m{font:800 64px "Barlow Condensed",sans-serif;color:var(--acc);line-height:.9;display:block;text-shadow:0 0 24px rgba(255,212,71,.35)}
+.yd .m{font:800 64px "Barlow Condensed",sans-serif;color:var(--acc);line-height:.9;display:block;}
 .yd .m small{font-size:20px;color:var(--mute);margin-left:2px}
 .yd .fb{display:flex;justify-content:space-between;gap:14px;font-size:11px;font-weight:700;color:var(--mute);text-transform:none}
 .yd .fb b{font:700 24px "Barlow Condensed",sans-serif;display:block;color:var(--ink);line-height:1.05}
@@ -128,7 +129,7 @@ input[type=date]{min-height:48px}
 .chip2 b{font:800 20px "Barlow Condensed",sans-serif;color:var(--acc)}
 .chip2 .sub{color:var(--mute);font-weight:500}
 .chip2 .ln{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.fabs{right:10px;top:calc(200px + env(safe-area-inset-top));display:grid;gap:10px}
+.fabs{right:10px;top:calc(196px + env(safe-area-inset-top));display:grid;gap:10px}
 .fab{width:48px;height:48px;border-radius:16px;display:grid;place-items:center;border:1px solid var(--line2);color:var(--ink)}
 .fab svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .fab[aria-pressed=true]{background:var(--acc);color:#1a1405}
@@ -139,7 +140,7 @@ input[type=date]{min-height:48px}
 .edb p span{display:block;font-size:12px;color:var(--mute);font-weight:500}
 
 /* bottom sheet */
-.sheet{left:0;right:0;bottom:0;border-radius:26px 26px 0 0;border-bottom:0;padding:6px 14px 12px;max-height:82%;display:flex;flex-direction:column;background:var(--glass2);transition:max-height .25s ease}
+.sheet{left:0;right:0;bottom:0;border-radius:26px 26px 0 0;border-bottom:0;padding:6px 14px 12px;max-height:82%;display:flex;flex-direction:column;background:#0d1b13}
 .grab{border:0;background:none;width:100%;height:24px;display:grid;place-items:center;flex:none;margin-bottom:2px}
 .grab i{width:44px;height:5px;border-radius:3px;background:var(--line2)}
 .act{display:flex;gap:8px;margin-bottom:10px}
@@ -162,18 +163,24 @@ input[type=date]{min-height:48px}
 .sheet:not(.open) .tabs{padding-bottom:0}
 .sheet.open{max-height:82%}
 
+/* round menu */
+.modal{position:fixed;inset:0;z-index:2600;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;padding:12px 12px calc(12px + env(safe-area-inset-bottom))}
+.mbox{width:100%;max-width:460px;background:var(--s1);border:1px solid var(--line2);border-radius:24px;padding:20px}
+.mbox h3{font-size:28px}
+.mlist{display:grid;gap:10px;margin-top:14px}.mlist .btn{width:100%;font-size:17px;min-height:54px}
+button,a,select,input,label{touch-action:manipulation}
 /* map markers */
 .lw{width:0!important;height:0!important;border:0;background:none}
-.lbl{position:absolute;transform:translate(-50%,-50%);background:rgba(6,15,10,.78);color:#fff;font:700 12px Inter,sans-serif;padding:3px 8px;border-radius:8px;white-space:nowrap;pointer-events:none;border:1px solid rgba(255,255,255,.14);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.lbl{position:absolute;transform:translate(-50%,-50%);background:rgba(6,15,10,.78);color:#fff;font:700 12px Inter,sans-serif;padding:3px 8px;border-radius:8px;white-space:nowrap;pointer-events:none;border:1px solid rgba(255,255,255,.14)}
 .lbl.big{font:800 20px "Barlow Condensed",sans-serif;padding:2px 10px;color:var(--acc);border-color:rgba(255,212,71,.45)}
 .lbl.hz{background:rgba(255,255,255,.92);color:#10231a;border:0}
 .lbl.hz.w{background:#d8efff}
-.lbl.arc{background:none;border:0;color:#fff;text-shadow:0 1px 3px #000,0 0 6px #000;padding:0;font-size:11px;-webkit-backdrop-filter:none;backdrop-filter:none}
+.lbl.arc{background:none;border:0;color:#fff;text-shadow:0 1px 3px #000,0 0 6px #000;padding:0;font-size:11px}
 .tgt{position:absolute;width:40px;height:40px;transform:translate(-50%,-50%);border:3px solid var(--acc);border-radius:50%;background:rgba(255,212,71,.14);box-shadow:0 0 0 2px rgba(0,0,0,.35),0 0 18px rgba(255,212,71,.5)}
 .tgt::after{content:"";position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;background:var(--acc);border-radius:50%}
 .me{position:absolute;width:22px;height:22px;transform:translate(-50%,-50%);border-radius:50%;background:#2f8cff;border:3px solid #fff;box-shadow:0 0 0 6px rgba(47,140,255,.25),0 2px 6px rgba(0,0,0,.5)}
 .me.off{background:#8a9a90;box-shadow:0 2px 6px rgba(0,0,0,.5)}
-.pinm{position:absolute;transform:translate(-2px,-100%);filter:drop-shadow(0 2px 4px rgba(0,0,0,.6))}
+.pinm{position:absolute;transform:translate(-2px,-100%)}
 .pinm svg{display:block}
 
 /* panel content */
@@ -287,6 +294,7 @@ details.club .in{padding:4px 2px 16px;display:grid;gap:10px}
   </div>
   <div class="ov chips"><div class="chip2 gl" id="wxc" hidden></div><div class="chip2 gl" id="tg" hidden></div></div>
   <div class="ov fabs">
+    <button class="fab gl" id="bMenu" aria-label="Round options: finish or cancel"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
     <button class="fab gl" id="bFit" aria-label="Show the whole hole"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
     <button class="fab gl" id="bLayer" aria-label="Switch satellite or street map"><svg viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5-10-5zM2 13l10 5 10-5M2 17.5l10 5 10-5"/></svg></button>
     <button class="fab gl" id="bEdit" aria-label="Map this hole" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></button>
@@ -312,8 +320,9 @@ details.club .in{padding:4px 2px 16px;display:grid;gap:10px}
   <a href="#stats"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Stats</a>
   <a href="#bag"><svg viewBox="0 0 24 24"><path d="M8 7h8l1 14H7L8 7z"/><path d="M10 7V4M14 7V3M12 7V2"/></svg>Bag</a>
 </nav>
+<div id="modal" class="modal" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>
