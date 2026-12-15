@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Golfama</title>
+<meta name="description" content="Golfama: free golf GPS, hole maps, plays-like distances, shot tracking, scoring and stats.">
+<meta name="theme-color" content="#0d4429">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Golfama">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1f15);--card:light-dark(#eef4ec,#133222);--ink:light-dark(#10231a,#eaf3ec);--mute:light-dark(#566a5e,#a3b9ab);--line:light-dark(#d3dfd1,#2a5039);--deep:#0d4429;--fair:#3f8f4e;--flag:#ffd23f;--eagle:#a8236a;--birdie:#cf3a2b;--bogey:#3a6db4;--dbl:#1d3c78;--water:#3c86b9;--sand:#e8d6a6}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,sans-serif;overflow-x:clip;padding-bottom:env(safe-area-inset-bottom)}
+h1,h2,h3,.num{font-family:"Barlow Condensed",Inter,sans-serif;font-weight:800;line-height:1.05;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:3px solid var(--flag);outline-offset:2px}
+.wrap{max-width:920px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-left))}
+.scroll{overflow-x:auto}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+header{background:var(--deep);color:#fff;position:sticky;top:0;z-index:1200;padding-top:env(safe-area-inset-top)}
+header .wrap{display:flex;align-items:center;gap:12px;min-height:54px}
+header h1{font-size:32px}header h1 span{color:var(--flag)}
+nav{display:flex;gap:2px;margin-left:auto}
+nav a{color:#d7ead9;text-decoration:none;padding:8px 13px;border-radius:999px;font-weight:600;font-size:15px;min-height:44px;display:flex;align-items:center}
+nav a[aria-current=page]{background:var(--flag);color:#10231a}
+@media(max-width:540px){header .wrap{flex-wrap:wrap;padding-block:2px;gap:0}nav{margin-left:0;width:100%;justify-content:space-between}nav a{padding:8px 10px}}
+.view{display:none;padding-bottom:56px}.view.on{display:block}
+.card{background:var(--card);border-radius:16px;padding:16px;margin:14px 0}
+.card h3{font-size:24px;margin-bottom:10px}
+.btn{border:0;border-radius:12px;padding:12px 18px;min-height:44px;font-weight:700;background:var(--deep);color:#fff;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none}
+.btn.alt{background:transparent;border:2px solid var(--line);color:var(--ink)}
+.btn.y{background:var(--flag);color:#10231a}.btn.warn{background:var(--birdie);color:#fff}
+.btn:disabled{opacity:.45}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+label{display:block;font-size:14px;font-weight:600;color:var(--mute);margin-bottom:4px}
+input,select{width:100%;font-size:16px;padding:10px 12px;min-height:44px;border:2px solid var(--line);border-radius:10px;background:var(--bg)}
+input[type=checkbox]{width:24px;min-height:24px;height:24px;accent-color:var(--fair)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.seg{display:flex;border:2px solid var(--line);border-radius:12px;overflow:hidden;background:var(--bg)}
+.seg button{flex:1;border:0;background:transparent;padding:8px 4px;min-height:44px;font-weight:600}
+.seg button[aria-pressed=true]{background:var(--deep);color:#fff}
+.small{font-size:13px;color:var(--mute);margin:6px 0}
+.find{font-size:clamp(30px,6vw,46px);margin:18px 0 6px}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s;z-index:3000;max-width:90vw;text-align:center}
+#toast.on{opacity:1}
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1>Golf<span>ama</span></h1>
+<nav aria-label="Sections"><a href="#play">Play</a><a href="#rounds">Rounds</a><a href="#stats">Stats</a><a href="#bag">Bag</a></nav></div></header>
+
+<style>
+/* setup */
+.hero{position:relative;margin:0 -16px;min-height:220px;background:#2f6b3a;color:#fff;overflow:hidden;display:flex;align-items:flex-end}
+.hero svg{position:absolute;inset:0;width:100%;height:100%}
+.hero div{position:relative;padding:60px 16px 20px;width:100%;background:linear-gradient(to top,rgba(8,30,18,.9) 40%,rgba(8,30,18,0))}
+.hero h2{font-size:clamp(36px,9vw,54px)}
+.hero p{margin:6px 0 0;color:#e7f2e2;max-width:32em}
+@media(min-width:952px){.hero{margin-inline:0;border-radius:18px;margin-top:14px}}
+.res{display:grid;gap:8px}
+.res button{text-align:left;border:2px solid var(--line);background:var(--bg);border-radius:12px;padding:12px;min-height:52px}
+.res button b{display:block}.res button span{font-size:13px;color:var(--mute)}
+/* live */
+.holebar{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;align-items:center;gap:8px;padding:8px 0}
+.holebar button{height:48px;border-radius:12px;border:2px solid var(--line);background:var(--bg);font-size:26px;font-weight:700}
+.holebar .hi{text-align:center}.holebar .hi b{font:800 28px "Barlow Condensed",sans-serif;display:block;line-height:1}
+.holebar .hi span{font-size:13px;color:var(--mute)}
+.mapwrap{position:relative;margin:0 -16px;height:clamp(340px,calc(100svh - 330px),680px);background:#24552c}
+@media(min-width:952px){.mapwrap{margin-inline:0;border-radius:16px;overflow:hidden}}
+#map{position:absolute;inset:0;background:#24552c}
+.ov{position:absolute;z-index:1100}
+.yd{top:10px;right:10px;background:rgba(10,40,24,.9);color:#fff;border-radius:14px;padding:8px 14px;text-align:center;min-width:112px}
+.yd .m{font:800 54px "Barlow Condensed",sans-serif;color:var(--flag);line-height:.95;display:block}
+.yd .fb{display:flex;justify-content:space-between;gap:12px;font-size:13px;font-weight:600}
+.yd .fb b{font:800 22px "Barlow Condensed",sans-serif;display:block}
+.yd .pl{font-size:12px;color:#cfe3d3;margin-top:2px}
+.wxc{top:10px;left:10px;background:rgba(10,40,24,.85);color:#fff;border-radius:12px;padding:6px 10px;font-size:13px;font-weight:600;display:flex;align-items:center;gap:8px;max-width:52%}
+.wxc svg{flex:none}
+.tg{left:10px;bottom:66px;background:rgba(10,40,24,.88);color:#fff;border-radius:12px;padding:6px 10px;font-size:13px;max-width:70%}
+.tg b{font:800 22px "Barlow Condensed",sans-serif;color:var(--flag)}
+.mb{left:8px;right:8px;bottom:8px;display:flex;gap:6px;align-items:center}
+.mb button,.mb select{border:0;border-radius:999px;min-height:46px;padding:0 14px;font-weight:700;background:rgba(255,255,255,.95);color:#10231a;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.mb select{width:auto;flex:1;max-width:44%;font-size:15px}
+.mb .y{background:var(--flag)}
+.gn{left:50%;transform:translateX(-50%);top:84px;background:rgba(255,255,255,.95);color:#10231a;border-radius:10px;padding:6px 10px;font-size:13px;font-weight:600;max-width:80%;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.gn button{border:0;background:var(--deep);color:#fff;border-radius:8px;padding:6px 10px;margin-left:6px;font-weight:700;min-height:34px}
+.edb{left:8px;right:8px;top:8px;background:rgba(255,255,255,.97);color:#10231a;border-radius:14px;padding:10px;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+.edb .seg{margin-top:6px}.edb .seg button{font-size:14px}
+.edb p{margin:0;font-size:14px;font-weight:600}
+.tabs{display:flex;gap:4px;overflow-x:auto;padding:10px 0 2px}
+.tabs button{flex:none;border:0;background:var(--card);border-radius:999px;padding:8px 16px;min-height:44px;font-weight:700}
+.tabs button[aria-selected=true]{background:var(--deep);color:#fff}
+.leaflet-container{font:inherit;background:#24552c}
+.lw{width:0!important;height:0!important;border:0;background:none}
+.lbl{position:absolute;transform:translate(-50%,-50%);background:rgba(0,0,0,.72);color:#fff;font:700 12px Inter,sans-serif;padding:2px 7px;border-radius:7px;white-space:nowrap;pointer-events:none}
+.lbl.big{font-size:15px;background:rgba(10,40,24,.92);color:var(--flag)}
+.lbl.hz{background:rgba(255,255,255,.92);color:#10231a}
+.lbl.arc{background:none;color:#fff;text-shadow:0 1px 3px #000;padding:0}
+.tgt{position:absolute;width:34px;height:34px;transform:translate(-50%,-50%);border:3px solid var(--flag);border-radius:50%;background:rgba(255,210,63,.18);box-shadow:0 0 0 2px rgba(0,0,0,.35)}
+.tgt::after{content:"";position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;background:var(--flag);border-radius:50%}
+.pinm{position:absolute;transform:translate(-2px,-100%);font-size:0}
+.pinm svg{display:block}
+/* score editor */
+.ed{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.step{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--bg);border-radius:12px;padding:6px}
+.step button{width:48px;height:48px;border-radius:50%;border:2px solid var(--line);background:var(--card);font-size:26px;font-weight:700;line-height:1}
+.step .num{font-size:42px;text-align:center;flex:1}
+.rs{font-weight:700;font-size:18px;margin:12px 0 0}
+.navrow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.tot{display:flex;gap:18px;flex-wrap:wrap;align-items:baseline;margin:6px 0}
+.tot div{font-size:13px;color:var(--mute)}.tot .num{font-size:32px;color:var(--ink);display:block}
+.hz{display:grid;gap:8px}
+.hzr{display:grid;grid-template-columns:14px minmax(0,1fr) auto auto;gap:10px;align-items:center;background:var(--bg);border-radius:10px;padding:10px 12px}
+.hzr i{width:14px;height:14px;border-radius:4px}
+.hzr .num{font-size:28px;text-align:right}.hzr small{display:block;font-size:11px;color:var(--mute);font-family:Inter,sans-serif;font-weight:600}
+.shl{display:grid;gap:6px}.shl div{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--bg);border-radius:10px;padding:8px 12px}
+.shl button{border:0;background:none;font-size:18px;min-width:44px;min-height:40px}
+.rain{display:flex;gap:6px;align-items:flex-end;height:90px;margin-top:8px}
+.rain div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;font-size:12px;color:var(--mute);height:100%}
+.rain i{display:block;width:100%;background:var(--water);border-radius:6px 6px 0 0;min-height:3px}
+/* scorecard */
+table.c9{border-collapse:collapse;width:100%;font-size:14px;margin:8px 0;text-align:center}
+.c9 th,.c9 td{padding:6px 3px;border-bottom:1px solid var(--line);min-width:30px}
+.c9 th:first-child,.c9 td:first-child{text-align:left;color:var(--mute);font-weight:600}
+.mk{display:inline-flex;width:28px;height:28px;align-items:center;justify-content:center;border-radius:6px;font-weight:700}
+.s-eagle{background:var(--eagle);color:#fff;border-radius:50%!important}.s-birdie{background:var(--birdie);color:#fff;border-radius:50%!important}
+.s-bogey{background:var(--bogey);color:#fff}.s-dbl{background:var(--dbl);color:#fff}
+.strip{display:flex;gap:6px;padding:8px 0;overflow-x:auto}
+.chip{flex:none;width:42px;height:50px;border-radius:10px;border:2px solid var(--line);background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px;color:var(--mute);line-height:1.1}
+.chip b{font:800 20px "Barlow Condensed",sans-serif;color:inherit}.chip:not([class*=s-]) b{color:var(--ink)}
+.chip.cur{outline:3px solid var(--flag);outline-offset:1px}
+.chip.s-eagle,.chip.s-birdie{border-radius:50%}
+/* rounds */
+details.rd{background:var(--card);border-radius:16px;margin:12px 0;overflow:hidden}
+details.rd summary{list-style:none;cursor:pointer;padding:14px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center}
+details.rd summary::-webkit-details-marker{display:none}
+.rd .crs{font-weight:700}.rd .dt{font-size:13px;color:var(--mute)}
+.rd .sc{grid-row:span 2;text-align:right}.rd .sc .num{font-size:36px;display:block}.rd .sc span{font-size:13px;color:var(--mute)}
+.rd .in{padding:0 16px 16px}
+.rst{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;color:var(--mute);margin:6px 0 12px}.rst b{color:var(--ink)}
+/* stats */
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:18px;margin:18px 0}
+.fig{border-top:4px solid var(--fair);padding-top:8px}.fig .num{font-size:46px;display:block}.fig span{font-size:14px;color:var(--mute)}
+.bars{display:grid;gap:12px}
+.bl{display:grid;grid-template-columns:minmax(0,8.5em) minmax(0,1fr) 4.5em;gap:10px;align-items:center;font-size:15px}
+.bl b{text-align:right;font-variant-numeric:tabular-nums}
+.bar{height:14px;background:var(--bg);border-radius:7px;overflow:hidden}.bar i{display:block;height:100%;background:var(--fair);border-radius:7px}
+.miss{display:flex;height:40px;border-radius:10px;overflow:hidden;font-weight:700;font-size:14px;color:#fff}
+.miss div{display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden}
+.chart{width:100%;display:block}.tl{font:600 12px Inter,sans-serif;fill:var(--mute)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:0 14px}
+table.ct{border-collapse:collapse;width:100%;font-size:15px}.ct th,.ct td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right}.ct th:first-child,.ct td:first-child{text-align:left}
+.ct th{font-size:13px;color:var(--mute);font-weight:600}
+/* bag */
+.pl2{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px;align-items:start}
+.plout{background:var(--deep);color:#fff;border-radius:16px;padding:18px}
+.plout .num{font-size:60px;color:var(--flag)}.plout p{margin:4px 0}
+.plout .brk{font-size:14px;color:#cfe3d3;margin-top:10px;display:grid;gap:2px}
+.rng{display:grid;gap:2px;margin-bottom:10px}.rng div{display:flex;justify-content:space-between;font-size:14px;font-weight:600}
+input[type=range]{padding:0;border:0;min-height:36px;accent-color:var(--fair);background:transparent}
+details.club{border-bottom:1px solid var(--line)}
+details.club summary{display:flex;justify-content:space-between;padding:12px 4px;cursor:pointer;font-weight:600;min-height:44px;align-items:center}
+details.club .in{padding:4px 4px 14px;display:grid;gap:10px}
+.shots{display:flex;flex-wrap:wrap;gap:6px}.shots button{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:4px 10px;font-size:13px;min-height:34px}
+.tog{display:flex;align-items:center;gap:12px;min-height:44px;font-weight:600;color:var(--ink);font-size:16px;margin:0}
+</style>
+<main class="wrap">
+<section id="v-play" class="view" aria-label="Play">
+  <div id="setup"></div>
+  <div id="live" hidden>
+    <div class="holebar"><button id="hPrev" aria-label="Previous hole">‹</button><div class="hi" id="hInfo"></div><button id="hNext" aria-label="Next hole">›</button></div>
+    <div class="mapwrap">
+      <div id="map" role="application" aria-label="Hole map. Tap to set a target."></div>
+      <div class="ov wxc" id="wxc" hidden></div>
+      <div class="ov yd" id="yd" aria-live="polite"></div>
+      <div class="ov gn" id="gn" hidden></div>
+      <div class="ov tg" id="tg" hidden></div>
+      <div class="ov edb" id="edb" hidden></div>
+      <div class="ov mb" id="mb">
+        <select id="shotClub" aria-label="Club for this shot"></select>
+        <button id="bMark" class="y">Mark shot</button>
+        <button id="bGreen" aria-label="Ball on the green, end the last shot here">On green</button>
+        <button id="bLayer" aria-label="Switch satellite or street map">Map</button>
+      </div>
+    </div>
+    <div class="tabs" role="tablist" id="tabs">
+      <button role="tab" data-tab="score">Score</button><button role="tab" data-tab="haz">Hazards</button><button role="tab" data-tab="shots">Shots</button><button role="tab" data-tab="wx">Weather</button><button role="tab" data-tab="card">Card</button><button role="tab" data-tab="edit">Map hole</button>
+    </div>
+    <div id="panel"></div>
+  </div>
+</section>
+<section id="v-rounds" class="view" aria-label="Rounds"></section>
+<section id="v-stats" class="view" aria-label="Stats"></section>
+<section id="v-bag" class="view" aria-label="Bag and settings"></section>
+</main>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

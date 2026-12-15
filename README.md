@@ -1,2 +1,24 @@
-# golfama-
-Na
+# Golfama
+
+Free golf GPS, hole maps, plays-like distances, shot tracking, scoring and stats.
+Runs in Safari and installs to your iPhone home screen. Your rounds stay on your phone.
+
+## Put it online free (iPhone only, about 10 minutes)
+1. Save the zip to the Files app and tap it once to unzip. You get a `golfama` folder.
+2. In Safari go to github.com and sign up (free).
+3. Tap **+** then **New repository**. Name it `golfama`, keep it **Public**, tap **Create repository**.
+4. Tap **uploading an existing file** (or **Add file › Upload files**), then **choose your files**.
+   Open the `golfama` folder, tap **Select**, select every file, tap **Open**, then **Commit changes**.
+5. Open the repo's **Settings › Pages**. Under Branch choose **main** and **/(root)**, tap **Save**.
+6. After a minute or two your app is at `https://YOUR-USERNAME.github.io/golfama/`.
+7. Open that link in Safari, tap **Share › Add to Home Screen**. Open Golfama from the home screen
+   and allow location **While Using the App**.
+
+## Updating later
+Upload the new files over the old ones, and change `VERSION` in `sw.js` (e.g. `golfama-v2`)
+so phones pick up the update.
+
+## Free services it uses
+- Course layouts: OpenStreetMap (Overpass API), © OpenStreetMap contributors
+- Satellite photos: Esri World Imagery
+- Weather and terrain height: Open-Meteo
