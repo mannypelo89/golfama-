@@ -1,7 +1,7 @@
 /* Golfama service worker: works offline once loaded. Bump VERSION when you upload new files. */
-const VERSION = 'golfama-v3';
-const SHELL = ['./', 'index.html', 'app.js?v=3', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png',
-  'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'];
+const VERSION = 'golfama-v5';
+const SHELL = ['./', 'index.html', 'app.js?v=5', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png',
+  'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css', 'https://cdn.jsdelivr.net/npm/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js'];
 const TILES = 'golfama-tiles', MAX_TILES = 2500;
 
 self.addEventListener('install', e => {

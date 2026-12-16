@@ -7,7 +7,7 @@
 <meta name="description" content="Golfama: free golf GPS, hole maps, plays-like distances, shot tracking, scoring and stats.">
 <meta name="theme-color" content="#060f0a">
 <meta name="color-scheme" content="dark">
-<meta name="golfama-build" content="3">
+<meta name="golfama-build" content="5">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -23,7 +23,7 @@
  --bg:#060f0a;--s1:#0e1c14;--s2:#15281d;--s3:#1d3527;--glass:rgba(9,20,14,.74);--glass2:rgba(16,32,23,.86);
  --ink:#f1f6f2;--mute:#8ea698;--dim:#5f7769;--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.14);
  --acc:#ffd447;--acc2:#ffe58a;--grn:#34d17a;--grn2:#1f9d57;--water:#4fb3ff;--sand:#f0dca8;
- --eagle:#ff5fae;--birdie:#ff5a4e;--bogey:#4d8dff;--dbl:#2a4fc0;
+ --fair:#34d17a;--deep:#0e1c14;--flag:#ffd447;--eagle:#ff5fae;--birdie:#ff5a4e;--bogey:#4d8dff;--dbl:#2a4fc0;
  --tabh:calc(64px + env(safe-area-inset-bottom));--r:20px;
  --shadow:0 10px 30px rgba(0,0,0,.45),0 2px 6px rgba(0,0,0,.3)}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
@@ -69,6 +69,7 @@ input[type=date]{min-height:48px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
 .seg{display:flex;padding:4px;gap:4px;border-radius:14px;background:var(--s2);border:1px solid var(--line)}
 .seg button{flex:1;border:0;background:transparent;padding:8px 6px;min-height:40px;font-weight:600;border-radius:10px;color:var(--mute);font-size:15px}
+.seg.g4{display:grid;grid-template-columns:1fr 1fr}
 .seg button[aria-pressed=true]{background:var(--s3);color:var(--ink);box-shadow:0 2px 8px rgba(0,0,0,.35)}
 .small{font-size:13px;color:var(--mute);margin:8px 0}
 .small b{color:var(--ink)}
@@ -129,9 +130,9 @@ input[type=date]{min-height:48px}
 .chip2 b{font:800 20px "Barlow Condensed",sans-serif;color:var(--acc)}
 .chip2 .sub{color:var(--mute);font-weight:500}
 .chip2 .ln{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.fabs{right:10px;top:calc(196px + env(safe-area-inset-top));display:grid;gap:10px}
-.fab{width:48px;height:48px;border-radius:16px;display:grid;place-items:center;border:1px solid var(--line2);color:var(--ink)}
-.fab svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.fabs{right:10px;top:calc(176px + env(safe-area-inset-top));display:grid;gap:8px}
+.fab{width:46px;height:46px;border-radius:16px;display:grid;place-items:center;border:1px solid var(--line2);color:var(--ink)}
+.fab svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .3s}
 .fab[aria-pressed=true]{background:var(--acc);color:#1a1405}
 .gn{left:50%;transform:translateX(-50%);top:calc(150px + env(safe-area-inset-top));border-radius:14px;padding:8px 12px;font-size:13px;font-weight:600;max-width:min(80%,340px);text-align:center;display:flex;align-items:center;gap:8px}
 .gn button{border:0;background:var(--acc);color:#1a1405;border-radius:10px;padding:6px 12px;font-weight:800;min-height:34px;flex:none}
@@ -146,7 +147,16 @@ input[type=date]{min-height:48px}
 .act{display:flex;gap:8px;margin-bottom:10px}
 .act select{flex:1;min-height:46px;border-radius:14px;font-weight:600;background-color:var(--s2)}
 .act .btn{min-height:46px;padding:0 16px}
-.qk{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:stretch}
+.qk{display:block}
+.qrow{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:stretch}.qrow.g{grid-template-columns:1fr auto}
+.pgrid{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:6px;margin-bottom:8px}
+.pc{background:var(--s2);border:1px solid var(--line);border-radius:16px;padding:6px 4px 6px;text-align:center}
+.pc.me1{border-color:rgba(255,212,71,.45)}
+.pc small{display:block;font-size:11px;color:var(--mute);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px}
+.pc small i{font-style:normal;color:var(--acc);letter-spacing:-1px}
+.pc b{display:block;font:800 30px "Barlow Condensed",sans-serif;line-height:1.05}.pc b.ph{color:var(--dim)}
+.pc .pm{display:flex;gap:4px;justify-content:center;margin-top:2px}
+.pc .pm button{width:36px;height:34px;border:0;border-radius:10px;background:var(--s3);font-size:20px;font-weight:700;line-height:1}
 .qs{background:var(--s2);border:1px solid var(--line);border-radius:16px;padding:6px;display:flex;align-items:center;justify-content:space-between;gap:4px}
 .qs button{width:40px;height:40px;border-radius:12px;border:0;background:var(--s3);font-size:22px;font-weight:700;line-height:1}
 .qs .mid{text-align:center;flex:1}
@@ -163,6 +173,33 @@ input[type=date]{min-height:48px}
 .sheet:not(.open) .tabs{padding-bottom:0}
 .sheet.open{max-height:82%}
 
+/* features */
+.storm{background:#b3261e;color:#fff;border:1px solid rgba(255,255,255,.25);box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.ntc{border:1px solid var(--line2);text-align:left;max-width:100%;font:inherit;font-size:13px;font-weight:600}
+.note{display:flex;gap:10px;align-items:flex-start;background:rgba(255,212,71,.08);border:1px solid rgba(255,212,71,.3);border-radius:14px;padding:10px 12px;margin:10px 0 4px;font-size:15px;font-weight:600}
+.note svg{flex:none;margin-top:2px}
+.prof{background:var(--s2);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.prof b{font-size:14px}
+.aims{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px}.aims span{background:var(--s2);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:13px;color:var(--mute)}.aims b{color:var(--ink)}
+.lb{margin:6px 0 4px}.lb .ms{font:800 24px "Barlow Condensed",sans-serif;color:var(--acc);margin:4px 0 6px}
+.lb tr.lead td{color:var(--acc)}.lb tr.lead td:first-child{font-weight:700}
+.prow{display:grid;grid-template-columns:minmax(0,1fr) 84px 48px;gap:8px;margin-bottom:8px}.prow .btn{padding:0;min-height:48px}
+textarea{width:100%;font-size:16px;padding:12px 14px;border:1px solid var(--line2);border-radius:14px;background:var(--s2);color:var(--ink);resize:vertical;font-family:inherit}
+.rimg{display:block;width:100%;max-height:52svh;object-fit:contain;border-radius:14px;margin:10px 0;background:#000}
+.mbox{max-height:calc(100svh - 40px);overflow-y:auto}
+.tips{display:grid;gap:12px;margin-top:12px}.tips div{display:flex;gap:12px;align-items:flex-start}
+.tips div>b{flex:none;width:30px;height:30px;border-radius:50%;background:var(--acc);color:#1a1405;display:grid;place-items:center;font:800 18px "Barlow Condensed",sans-serif}
+.tips span{font-size:14px;color:var(--mute)}.tips strong{display:block;color:var(--ink);font-size:16px}
+.hcp .big{font-size:64px;color:var(--acc)}
+.diffs{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 4px}.diffs span{background:var(--s2);border:1px solid var(--line);border-radius:10px;padding:4px 10px;font:700 18px "Barlow Condensed",sans-serif}
+.sg{display:grid;gap:12px;margin-top:6px}
+.sgr{display:grid;grid-template-columns:minmax(0,7.5em) minmax(0,1fr) 3.4em;gap:12px;align-items:center;font-size:14px;font-weight:500}
+.sgr b{text-align:right;font:800 20px "Barlow Condensed",sans-serif}
+.sgr.worst span,.sgr.worst b{color:var(--birdie)}
+.sgb{position:relative;height:12px;background:var(--s3);border-radius:6px;overflow:hidden}.sgb::after{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:2px;background:var(--mute)}
+.sgb i{position:absolute;top:0;bottom:0;border-radius:6px}
+.nudge{background:rgba(255,90,78,.12);border:1px solid rgba(255,90,78,.35);border-radius:12px;padding:10px 12px;font-size:14px;font-weight:600;margin:0 0 8px}
+.chipv{display:inline-block;background:var(--s2);border:1px solid var(--line);border-radius:999px;padding:4px 12px;font:700 17px "Barlow Condensed",sans-serif}
 /* round menu */
 .modal{position:fixed;inset:0;z-index:2600;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;padding:12px 12px calc(12px + env(safe-area-inset-bottom))}
 .mbox{width:100%;max-width:460px;background:var(--s1);border:1px solid var(--line2);border-radius:24px;padding:20px}
@@ -292,12 +329,14 @@ details.club .in{padding:4px 2px 16px;display:grid;gap:10px}
     <div class="hole gl"><button id="hPrev" aria-label="Previous hole">‹</button><div class="hi" id="hInfo"></div><button id="hNext" aria-label="Next hole">›</button></div>
     <div class="yd gl" id="yd" aria-live="polite"></div>
   </div>
-  <div class="ov chips"><div class="chip2 gl" id="wxc" hidden></div><div class="chip2 gl" id="tg" hidden></div></div>
+  <div class="ov chips"><div class="chip2 storm" id="storm" hidden role="alert"></div><div class="chip2 gl" id="wxc" hidden></div><div class="chip2 gl" id="tg" hidden></div><button class="chip2 gl ntc" id="nt" hidden aria-label="Hole note"></button></div>
   <div class="ov fabs">
     <button class="fab gl" id="bMenu" aria-label="Round options: finish or cancel"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
+    <button class="fab gl" id="bSpeak" aria-label="Read distances aloud"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg></button>
+    <button class="fab gl" id="bNorth" aria-label="Switch between hole-up and north-up map"><svg viewBox="0 0 24 24"><path d="M12 3l4 9h-8z" fill="currentColor" stroke="none"/><path d="M12 21l-4-9h8z"/></svg></button>
     <button class="fab gl" id="bFit" aria-label="Show the whole hole"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
-    <button class="fab gl" id="bLayer" aria-label="Switch satellite or street map"><svg viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5-10-5zM2 13l10 5 10-5M2 17.5l10 5 10-5"/></svg></button>
-    <button class="fab gl" id="bEdit" aria-label="Map this hole" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></button>
+    <button hidden class="fab gl" id="bLayer" aria-label="Switch satellite or street map"><svg viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5-10-5zM2 13l10 5 10-5M2 17.5l10 5 10-5"/></svg></button>
+    <button hidden class="fab gl" id="bEdit" aria-label="Map this hole" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></button>
   </div>
   <div class="ov gn gl" id="gn" hidden></div>
   <div class="ov edb gl" id="edb" hidden></div>
@@ -323,6 +362,7 @@ details.club .in{padding:4px 2px 16px;display:grid;gap:10px}
 <div id="modal" class="modal" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="app.js?v=3"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

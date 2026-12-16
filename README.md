@@ -1,5 +1,10 @@
 # Golfama
 
+Free golf GPS for iPhone: hole-up satellite maps, front/middle/back and plays-like distances,
+hazards, live weather with storm alerts, distances read aloud, shot tracking with aim advice,
+group games (stroke, Stableford, match play, skins), handicap index estimate, strokes-gained
+estimate, range sessions, shareable course maps and scorecard images.
+
 Free golf GPS, hole maps, plays-like distances, shot tracking, scoring and stats.
 Runs in Safari and installs to your iPhone home screen. Your rounds stay on your phone.
 
@@ -23,3 +28,4 @@ If it still looks old, swipe the app closed and open it again.
 - Course layouts: OpenStreetMap (Overpass API), © OpenStreetMap contributors
 - Satellite photos: Esri World Imagery
 - Weather and terrain height: Open-Meteo
+- Map rotation: leaflet-rotate
