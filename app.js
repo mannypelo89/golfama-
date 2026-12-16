@@ -31,7 +31,7 @@ function load() {
 let saveT = null;
 function writeNow() { clearTimeout(saveT); saveT = null; try { localStorage.setItem(KEY, JSON.stringify({prefs, rounds})); } catch (e) { flash('Phone storage is full. Download a backup in Bag.'); } }
 function save() { clearTimeout(saveT); saveT = setTimeout(writeNow, 250); }
-function saveCourses() { try { localStorage.setItem(CKEY, JSON.stringify(courses)); } catch (e) { flash('Storage full. Remove a saved course in Bag.'); } }
+function saveCourses() { chMemo = {k: '', v: null}; try { localStorage.setItem(CKEY, JSON.stringify(courses)); } catch (e) { flash('Storage full. Remove a saved course in Bag.'); } }
 addEventListener('pagehide', () => { if (saveT) writeNow(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && saveT) writeNow(); });
 
@@ -160,14 +160,17 @@ function buildCourse(els, m) {
     else if (g === 'pin' && e.type === 'node') F.pins.push({ref: parseInt(t.ref), pt: gs[0][0]});
     else { const polys = gs.filter(p => p.length > 2); if (!polys.length) continue;
       const k = g === 'green' ? 'greens' : g === 'tee' ? 'tees' : g === 'fairway' ? 'fair' : g === 'bunker' ? 'bunk' : (g === 'water_hazard' || g === 'lateral_water_hazard' || t.natural === 'water') ? 'water' : null;
-      if (k) F[k].push(...polys.map(p => thin(p, k === 'water' ? 300 : 150))); } }
+      if (k) F[k].push(...polys.map(p => thin(p, k === 'water' ? 300 : 150)));
+      const rf = parseInt(t.ref); if (rf > 0 && (k === 'greens' || k === 'tees')) (F[k + 'Ref'] = F[k + 'Ref'] || []).push({ref: rf, poly: thin(polys[0], 150)}); } }
   let hs = F.holes.filter(h => h.ref > 0 && h.path.length > 1).sort((a, b) => a.ref - b.ref);
   const seen = new Set(); hs = hs.filter(h => !seen.has(h.ref) && seen.add(h.ref));
-  const maxRef = hs.length ? hs[hs.length - 1].ref : 0, N = maxRef > 9 ? Math.max(18, maxRef) : maxRef > 0 ? 9 : 18;
+  const refMax = Math.max(0, ...(F.greensRef || []).map(x => x.ref), ...F.pins.map(p => p.ref || 0)); const maxRef = hs.length ? hs[hs.length - 1].ref : Math.min(27, refMax), N = maxRef > 9 ? Math.max(18, maxRef) : maxRef > 0 ? 9 : 18;
   const holes = [];
   for (let i = 0; i < N; i++) {
     const h = hs.find(x => x.ref === i + 1);
-    if (!h) { holes.push({par: PARS[i % 18], si: SIS[i % 18], tee: null, path: null, green: null, hazards: [], fair: []}); continue; }
+    if (!h) { const gr = (F.greensRef || []).find(x => x.ref === i + 1), tr = (F.teesRef || []).find(x => x.ref === i + 1), pn = F.pins.find(p => p.ref === i + 1);
+      let gp = gr ? gr.poly : null; if (!gp && pn) gp = F.greens.find(p => inPoly(pn.pt, p) || polyMinDist(pn.pt, p) < 8) || null;
+      holes.push({par: PARS[i % 18], si: SIS[i % 18], tee: tr ? centroid(tr.poly) : null, path: null, green: gp ? {center: pn ? pn.pt : centroid(gp), poly: gp} : pn ? {center: pn.pt, poly: null} : null, hazards: [], fair: []}); continue; }
     const end = h.path[h.path.length - 1];
     let gp = F.greens.find(p => inPoly(end, p)); if (!gp) { let best = 70; F.greens.forEach(p => { const d = polyMinDist(end, p); if (d < best) { best = d; gp = p; } }); }
     const pin = F.pins.find(p => p.ref === h.ref && (!gp || polyMinDist(p.pt, gp) < 10));
@@ -184,7 +187,34 @@ const mappedCount = c => c.holes.filter(h => h.green && h.green.center).length;
 let cur = 0, tab = 'score', tgt = null, pos = null, watchId = null, gpsMsg = '', shotClub = '', shotClubSet = false, editTool = '', armed = null, openId = null, range = 10;
 let setup = {stage: 'pick', msg: '', results: [], courseId: null, opt: 0, busy: false};
 const courseOf = r => r && r.courseId ? courses[r.courseId] || null : null;
-const ch = (r, i) => { const c = courseOf(r); return c ? c.holes[(r.start || 0) + i] || null : null; };
+const chRaw = (r, i) => { const c = courseOf(r); return c ? c.holes[(r.start || 0) + i] || null : null; };
+const gkey = p => p && p[0] ? p[0][0].toFixed(5) + ',' + p[0][1].toFixed(5) : '';
+function autoGreen(r, i) {
+  const c = courseOf(r); if (!c || !c.feat || !(c.feat.greens || []).length) return null;
+  const hr = r.holes[i]; if (hr.autoG) { const g = c.feat.greens.find(p => gkey(p) === hr.autoG); if (g) return g; }
+  const P = pos && onCourse() ? pos.pt : null; if (!P) return null;
+  const used = new Set(c.holes.filter(h => h.green && h.green.poly).map(h => gkey(h.green.poly)));
+  let best = null, bd = 700; c.feat.greens.forEach(g => { if (used.has(gkey(g))) return; const d = polyMinDist(P, g); if (d < bd) { bd = d; best = g; } });
+  return best;
+}
+function autoHazards(c, P, C, gpoly) {
+  if (!c || !c.feat) return []; const near = p => (P && pathPolyDist([P, C], p) < 28) || (gpoly && lineDist(gpoly, p) < 22);
+  return [...(c.feat.bunk || []).filter(near).map(p => ({kind: 'bunker', poly: p})), ...(c.feat.water || []).filter(near).map(p => ({kind: 'water', poly: p}))];
+}
+let chMemo = {k: '', v: null};
+const ch = (r, i) => {
+  const h0 = chRaw(r, i), c0 = courseOf(r); if (!c0 || !c0.feat) return h0;
+  const k = r.id + ':' + i + ':' + (pos ? pos.pt[0].toFixed(4) + pos.pt[1].toFixed(4) : '') + ':' + (h0 && h0.green ? gkey(h0.green.poly) + (h0.green.center || []).join() : '') + ':' + (r.holes[i].autoG || '') + ':' + (h0 ? (h0.hazards || []).length : 0);
+  if (chMemo.k === k) return chMemo.v; const v = chCalc(r, i); chMemo = {k, v}; return v;
+};
+const chCalc = (r, i) => {
+  const h = chRaw(r, i), c = courseOf(r); if (!c) return h;
+  if (h && h.green && h.green.center) { if ((h.hazards || []).length || h.path || !c.feat) return h; const P = pos && onCourse() ? pos.pt : h.tee; return {...h, hazards: autoHazards(c, P, h.green.center, h.green.poly)}; }
+  const g = autoGreen(r, i); if (!g) return h;
+  const C = centroid(g), P = pos && onCourse() ? pos.pt : null;
+  return {...(h || {par: r.holes[i].par, si: r.holes[i].si, tee: null, path: null, fair: []}), green: {center: C, poly: g, auto: true}, hazards: autoHazards(c, P, C, g)};
+};
+function commitAuto(r, i) { const v = ch(r, i); if (!v || !v.green || !v.green.auto || !r.courseId) return; const real = ensureCourseHoleAt(r, i); if (real.green && real.green.center) return; real.green = {center: v.green.center, poly: v.green.poly}; saveCourses(); }
 function greenC(r, i) { const h = r.holes[i]; if (h.pin) return h.pin; const c = ch(r, i); return c && c.green ? c.green.center : null; }
 function onCourse() { const r = active(), c = courseOf(r); if (!pos || !c) return false; const ref = c.holes.find(h => h.green)?.green.center || c.center; return dist(pos.pt, ref) < 4000 || dist(pos.pt, c.center) < 4000; }
 function here() { const r = active(); if (onCourse()) return {pt: pos.pt, live: true}; const c = ch(r, cur); if (c && c.tee) return {pt: c.tee, live: false}; return null; }
@@ -199,8 +229,8 @@ function startGPS() {
   {enableHighAccuracy: true, maximumAge: 2000, timeout: 25000});
 }
 function stopGPS() { if (watchId != null && navigator.geolocation) navigator.geolocation.clearWatch(watchId); watchId = null; }
-let liveT = null, liveAt = 0, hazAt = 0;
-function schedLive() { if (liveT) return; const wait = Math.max(0, 700 - (Date.now() - liveAt)); liveT = setTimeout(() => { liveT = null; liveAt = Date.now(); safe(() => { updateLive(); autoHole(); if (tab === 'haz' && $('#sheet').classList.contains('open') && Date.now() - hazAt > 2500) { hazAt = Date.now(); renderPanel(); } }); }, wait); }
+let liveT = null, liveAt = 0, hazAt = 0, lastGk = '';
+function schedLive() { if (liveT) return; const wait = Math.max(0, 700 - (Date.now() - liveAt)); liveT = setTimeout(() => { liveT = null; liveAt = Date.now(); safe(() => { const cg = (ch(active(), cur) || {}).green; const gk = cg ? gkey(cg.poly) + (cg.center || []).join() : ''; if (gk !== lastGk) { lastGk = gk; drawHole(false); } updateLive(); autoHole(); if (tab === 'haz' && $('#sheet').classList.contains('open') && Date.now() - hazAt > 2500) { hazAt = Date.now(); renderPanel(); } }); }, wait); }
 let lock = null;
 async function wake(on) { try { if (on && prefs.wake && 'wakeLock' in navigator && !lock && !document.hidden) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } else if (!on && lock) { await lock.release(); lock = null; } } catch (e) { lock = null; } }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && active() && curView === 'play') wake(true); });
@@ -310,7 +340,7 @@ function renderMapOverlays() {
   const P = here(), C = greenC(r, cur), h = ch(r, cur), ydEl = $('#yd');
   if (P && C) {
     const f = fmb(P.pt, C, h), pl = playsLike(f.m, P.pt, C);
-    ydEl.innerHTML = `<div class="fb"><span>Front<b>${show(f.f)}</b></span><span>Back<b>${show(f.b)}</b></span></div><span class="m">${show(f.m)}</span><div class="pl">${f.exact ? '' : '≈ '}Plays <b>${show(pl.tot)}</b></div>`;
+    ydEl.innerHTML = `<div class="fb"><span>Front<b>${show(f.f)}</b></span><span>Back<b>${show(f.b)}</b></span></div><span class="m">${show(f.m)}</span><div class="pl">${h && h.green && h.green.auto ? 'Auto green · ' : f.exact ? '' : '≈ '}Plays <b>${show(pl.tot)}</b></div>`;
     const T = tgt; const tg = $('#tg');
     if (T) { const d = dist(P.pt, T), p2 = playsLike(d, P.pt, T), pc = pickClub(p2.tot); tg.hidden = false; const aim = aimFor(shotClubSet ? shotClub : pc && pc.c.name); tg.innerHTML = `<b>${show(d)}</b><span><span class="ln">to target${pc ? ' · ' + esc(pc.c.name) : ''}${aim ? ' · ' + aim.txt : ''}</span><span class="ln sub">plays ${show(p2.tot)} · ${show(dist(T, C))} more to pin</span></span>`; }
     else $('#tg').hidden = true;
@@ -325,6 +355,7 @@ function renderMapOverlays() {
   else if (pos && !onCourse() && courseOf(r)) note = 'You’re not at this course, so distances are from the tee.';
   else if (!pos) note = 'Finding your location…';
   if (!note && pos && onCourse() && C && dist(pos.pt, C) < 18 && r.holes[cur].strokes == null) note = 'On the green. Enter your score when you’ve holed out.';
+  if (!note && h && h.green && h.green.auto && cur < 2) { note = 'Using the nearest green. Wrong one? Tap the right green on the map.'; }
   const nx = nearTee(); if (!note && nx != null) note = `You’re on the tee of hole ${nx + 1}<button data-act="goto" data-i="${nx}">Go</button>`;
   gn.hidden = !note || !!editTool; if (gn.dataset.v !== note) { gn.innerHTML = note; gn.dataset.v = note; }
   if (pos && pos.acc > 25 && !gpsMsg && onCourse() && !nx) { gn.hidden = false; gn.textContent = `GPS accuracy ±${show(pos.acc)} ${U()}`; }
@@ -339,11 +370,14 @@ function nearTee() { const r = active(); if (!r || !onCourse()) return null; for
 function onMapClick(e) {
   const p = [e.latlng.lat, e.latlng.lng], r = active(); if (!r) return;
   if (editTool) return editAt(p);
+  const raw = chRaw(r, cur), c = courseOf(r);
+  if (c && c.feat && !(raw && raw.green && raw.green.center)) { const g = (c.feat.greens || []).find(q => inPoly(p, q)); if (g) { const real = ensureCourseHole(r); real.green = {center: centroid(g), poly: g}; saveCourses(); tgt = null; drawHole(true); updateLive(); renderPanel(); flash(`Green set for hole ${(r.start || 0) + cur + 1}`); return; } }
   tgt = p; updateLive();
 }
-function ensureCourseHole(r) {
+function ensureCourseHole(r) { return ensureCourseHoleAt(r, cur); }
+function ensureCourseHoleAt(r, at) {
   if (!r.courseId) { const id = 'm' + uid(); courses[id] = {id, name: r.course, osm: null, center: pos ? pos.pt : map ? [map.getCenter().lat, map.getCenter().lng] : [0, 0], holes: [], feat: {greens: [], bunk: [], water: []}, fetched: today()}; r.courseId = id; r.start = 0; save(); }
-  const c = courses[r.courseId], idx = (r.start || 0) + cur;
+  const c = courses[r.courseId], idx = (r.start || 0) + at;
   while (c.holes.length <= idx) { const i = c.holes.length; c.holes.push({par: PARS[i % 18], si: SIS[i % 18], tee: null, path: null, green: null, hazards: [], fair: []}); }
   return c.holes[idx];
 }
@@ -389,13 +423,13 @@ function renderSetup() {
   const el = $('#setup'), S = setup;
   const saved = Object.values(courses).sort((a, b) => a.name.localeCompare(b.name));
   if (S.stage === 'confirm' && courses[S.courseId]) {
-    const c = courses[S.courseId], N = c.holes.length, mp = mappedCount(c), hz = sum(c.holes.map(h => (h.hazards || []).length));
+    const c = courses[S.courseId], N = c.holes.length, mp = mappedCount(c), fg = ((c.feat || {}).greens || []).length, hz = sum(c.holes.map(h => (h.hazards || []).length)) || ((c.feat || {}).bunk || []).length + ((c.feat || {}).water || []).length;
     const opts = N >= 18 ? [[0, 18, '18 holes'], [0, 9, 'Front 9'], [9, 9, 'Back 9']].concat(N > 18 ? [[18, N - 18, `19–${N}`]] : []) : [[0, N, `${N} holes`]];
     if (S.opt >= opts.length) S.opt = 0;
     const hc = Math.round(prefs.hcp), n = opts[S.opt][1];
     el.innerHTML = `<div class="ptitle"><div><div class="eyebrow">New round</div><h1>${esc(c.name)}</h1></div></div>
-    <div class="card"><div class="row" style="justify-content:space-between"><b>${mp ? `${mp} of ${N} greens mapped` : 'Not mapped yet'}</b><span class="small" style="margin:0">${hz} hazards</span></div>${meter(mp, N)}
-      <p class="small">${mp === N ? 'GPS is ready for every hole.' : mp ? 'Map the rest as you play: open Map hole and tap each green once. It’s saved for next time.' : 'OpenStreetMap has no hole data here yet. Map it as you play: one tap on each green, saved for every round after.'}</p></div>
+    <div class="card"><div class="row" style="justify-content:space-between"><b>${mp === N ? 'Fully mapped' : mp ? `${mp} of ${N} holes mapped` : fg ? `${fg} greens found` : 'No map data yet'}</b><span class="small" style="margin:0">${hz} hazards</span></div>${meter(mp, N)}
+      <p class="small">${mp === N ? 'GPS is ready for every hole.' : fg ? `<b>GPS works now.</b> The map shows ${fg} greens but not which hole each belongs to, so Golfama uses the green nearest you and learns the layout as you score each hole. If it picks the wrong green, just tap the right one.` : 'OpenStreetMap has no golf detail for this course yet. GPS still works: tap each green on the satellite photo as you reach it (Map hole), and it’s saved for every round after.'}</p></div>
     <form id="startF" class="card grid">
       <div style="grid-column:1/-1"><label>Holes</label><div class="seg" id="st-opt">${opts.map((o, i) => `<button type="button" data-opt="${i}" aria-pressed="${S.opt === i}">${o[2]}</button>`).join('')}</div></div>
       <div><label for="st-tees">Tees</label><input id="st-tees" placeholder="e.g. Blue"></div>
@@ -1020,7 +1054,7 @@ function onClick(e) {
     case 'tipsok': prefs.tips = true; save(); closeMenu(); break;
     case 'addp': { const pl0 = $('#plist'); if (pl0.children.length >= 3) { flash('Up to 4 players in a group'); break; } pl0.insertAdjacentHTML('beforeend', prow()); $('#fmtw').hidden = false; pl0.lastElementChild.querySelector('.pn').focus(); break; }
     case 'rmp': b.closest('.prow').remove(); $('#fmtw').hidden = !$('#plist').children.length; break;
-    case 'pinc': case 'pdec': { const k = +b.dataset.p; if (k === 0) bump(h, 'strokes', act === 'pinc' ? 1 : -1); else { h.ps = h.ps || []; const v = h.ps[k - 1]; h.ps[k - 1] = v == null ? (act === 'pinc' ? h.par : h.par - 1) : Math.max(1, v + (act === 'pinc' ? 1 : -1)); } save(); renderPanel(); renderHoleInfo(); break; }
+    case 'pinc': case 'pdec': { const k = +b.dataset.p; if (k === 0) { bump(h, 'strokes', act === 'pinc' ? 1 : -1); commitAuto(r, cur); } else { h.ps = h.ps || []; const v = h.ps[k - 1]; h.ps[k - 1] = v == null ? (act === 'pinc' ? h.par : h.par - 1) : Math.max(1, v + (act === 'pinc' ? 1 : -1)); } save(); renderPanel(); renderHoleInfo(); break; }
     case 'shareimg': if (imgCache) shareFile(imgCache.file, 'My round'); break;
     case 'rimg': showRoundImage(b.dataset.id, false); break;
     case 'sharecourse': { const id = b.dataset.id; if (shareCache[id]) { doCourseShare(id); delete shareCache[id]; } else { b.disabled = true; prepCourseShare(id).then(() => { b.disabled = false; openModal(`<h3 id="mt">Share ${esc(courses[id].name)}</h3><p class="small">${shareCache[id].url ? 'Sends a link. When your mate opens it in Golfama, the course is added with your greens, hazards and notes.' : 'This map is detailed, so it goes as a small file. Your mate adds it in Golfama under Bag › Saved courses › Add a course file.'}</p><div class="mlist"><button class="btn y" data-act="sharecourse2" data-id="${esc(id)}">Share</button><button class="btn alt" data-act="mx">Cancel</button></div>`); }); } break; }
@@ -1037,7 +1071,7 @@ function onClick(e) {
     case 'usecourse': setup.courseId = b.dataset.id; setup.stage = 'confirm'; setup.opt = 0; renderSetup(); break;
     case 'back': setup.stage = 'pick'; renderSetup(); break;
     case 'goto': goHole(+b.dataset.i); break;
-    case 'inc': case 'dec': bump(h, b.dataset.k, act === 'inc' ? 1 : -1); save(); renderPanel(); renderHoleInfo(); break;
+    case 'inc': case 'dec': bump(h, b.dataset.k, act === 'inc' ? 1 : -1); if (b.dataset.k === 'strokes' && h.strokes != null) commitAuto(r, cur); save(); renderPanel(); renderHoleInfo(); break;
     case 'par': h.par = +b.dataset.v; if (h.par === 3) h.fw = ''; { const c = ch(r, cur); if (c) { c.par = h.par; saveCourses(); } } save(); renderPanel(); renderHoleInfo(); break;
     case 'fw': h.fw = h.fw === b.dataset.v ? '' : b.dataset.v; save(); renderPanel(); break;
     case 'usetracked': h.strokes = (h.shots || []).length + (h.putts || 0) + (h.pen || 0); save(); renderPanel(); renderHoleInfo(); break;
@@ -1103,7 +1137,7 @@ document.addEventListener('change', e => {
 });
 
 /* ================= start ================= */
-const BUILD = '6';
+const BUILD = '7';
 { const mb = document.querySelector('meta[name=golfama-build]'); const hb = mb && mb.content;
   if (hb !== BUILD) { let tried = null; try { tried = sessionStorage.getItem('golfama.reload'); } catch (e) {}
     if (tried !== BUILD) { try { sessionStorage.setItem('golfama.reload', BUILD); } catch (e) {} if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.update())); setTimeout(() => location.reload(), 300); } } }

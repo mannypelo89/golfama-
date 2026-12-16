@@ -1,6 +1,6 @@
 /* Golfama service worker: works offline once loaded. Bump VERSION when you upload new files. */
-const VERSION = 'golfama-v6';
-const SHELL = ['./', 'index.html', 'app.js?v=6', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png',
+const VERSION = 'golfama-v7';
+const SHELL = ['./', 'index.html', 'app.js?v=7', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css', 'https://cdn.jsdelivr.net/npm/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js'];
 const TILES = 'golfama-tiles', MAX_TILES = 2500;
 
