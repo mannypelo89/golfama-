@@ -97,21 +97,14 @@ const sortRounds = () => rounds.sort((a, b) => (a.date + a.created).localeCompar
 
 /* ================= network: OSM, elevation, weather ================= */
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
-async function overpass(q, ms = 60000) {
-  let last;
-  for (let pass = 0; pass < 2; pass++) {
-    for (const u of OVERPASS) {
-      const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
-      try {
-        const r = await fetch(u, {method: 'POST', body: 'data=' + encodeURIComponent(q), headers: {'Content-Type': 'application/x-www-form-urlencoded'}, signal: ac.signal});
-        if (!r.ok) throw new Error(r.status === 429 || r.status === 504 ? 'busy' : 'map server ' + r.status);
-        const j = await r.json(); if (j.remark && /timed out|out of memory/i.test(j.remark) && !(j.elements || []).length) throw new Error('busy'); return j;
-      } catch (e) { last = e.name === 'AbortError' ? new Error('busy') : e; }
-      finally { clearTimeout(t); }
-    }
-    await new Promise(r => setTimeout(r, 2500));
-  }
-  throw last || new Error('no map server');
+async function overpass(q, ms = 45000) {
+  const one = u => { const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
+    return fetch(u, {method: 'POST', body: 'data=' + encodeURIComponent(q), headers: {'Content-Type': 'application/x-www-form-urlencoded'}, signal: ac.signal})
+      .then(async r => { if (!r.ok) throw new Error(r.status === 429 || r.status === 504 ? 'busy' : 'map server ' + r.status); const j = await r.json(); if (j.remark && /timed out|out of memory/i.test(j.remark) && !(j.elements || []).length) throw new Error('busy'); return j; })
+      .catch(e => { throw e.name === 'AbortError' ? new Error('busy') : e; }).finally(() => clearTimeout(t)); };
+  const any = ps => new Promise((res, rej) => { let n = ps.length, last; ps.forEach(p => p.then(res, e => { last = e; if (--n === 0) rej(last); })); });
+  try { return await any([one(OVERPASS[0]), one(OVERPASS[1])]); }
+  catch (e) { await new Promise(r => setTimeout(r, 1500)); return await any([one(OVERPASS[2]), one(OVERPASS[0])]); }
 }
 const bboxKm = b => b && b.length === 4 ? dist([+b[0], +b[2]], [+b[1], +b[3]]) / 1000 : 0;
 const ek = p => p[0].toFixed(4) + ',' + p[1].toFixed(4);
@@ -200,7 +193,7 @@ function here() { const r = active(); if (onCourse()) return {pt: pos.pt, live: 
 function startGPS() {
   if (watchId != null) return; if (!navigator.geolocation) { gpsMsg = 'This browser has no GPS access.'; return; }
   watchId = navigator.geolocation.watchPosition(p => {
-    const prev = pos; pos = {pt: [p.coords.latitude, p.coords.longitude], acc: p.coords.accuracy, t: Date.now()}; gpsMsg = '';
+    const prev = pos; pos = {pt: [p.coords.latitude, p.coords.longitude], acc: p.coords.accuracy, t: Date.now()}; gpsMsg = ''; if (!prefs.lastPos || dist(prefs.lastPos, pos.pt) > 2000) { prefs.lastPos = pos.pt; save(); }
     if (!prev || dist(prev.pt, pos.pt) > 3 || !onCourse()) schedLive(); if (onCourse()) fetchWx(pos.pt);
   }, err => { gpsMsg = err.code === 1 ? 'Location is off for Golfama. Turn it on in Settings › Privacy › Location Services › Safari Websites.' : 'Waiting for GPS…'; schedLive(); },
   {enableHighAccuracy: true, maximumAge: 2000, timeout: 25000});
@@ -387,6 +380,11 @@ ${[[20,40,46],[70,10,34],[380,250,52],[350,330,40],[30,300,44],[10,420,50],[390,
 <circle cx="160" cy="430" r="22" fill="#2f8cff" opacity=".25"/><circle cx="160" cy="430" r="10" fill="#2f8cff" stroke="#fff" stroke-width="4"/>
 <rect x="204" y="262" width="62" height="34" rx="10" fill="rgba(6,15,10,.8)" stroke="rgba(255,212,71,.5)"/><text x="235" y="287" text-anchor="middle" font-family="Barlow Condensed,sans-serif" font-weight="800" font-size="24" fill="#ffd447">164</text></svg>`;
 const meter = (a, b) => `<div class="meter" aria-hidden="true"><i style="width:${b ? Math.round(a / b * 100) : 0}%"></i></div>`;
+function resultsHTML() { const S = setup;
+  return `${S.msg ? `<p class="small" role="status">${S.busy ? '<span class="spin"></span>' : ''}${esc(S.msg)}</p>` : ''}
+    ${S.failed && !S.busy ? `<div class="row"><button class="btn y" data-act="retry">Try again</button><button class="btn alt" data-act="manualcourse">Map it myself</button></div>` : ''}
+    ${S.results.length ? `<div class="res" style="margin-top:12px">${S.results.map((x, i) => `<button data-act="pick" data-i="${i}"><span><b>${esc(x.name)}</b><span>${esc(x.sub || '')}${x.km != null ? `${x.sub ? ' · ' : ''}${x.km.toFixed(1)} km away` : ''}</span></span></button>`).join('')}</div>` : ''}`; }
+function renderResults() { const el = $('#sres'); if (el && setup.stage === 'pick') el.innerHTML = resultsHTML(); else renderSetup(); }
 function renderSetup() {
   const el = $('#setup'), S = setup;
   const saved = Object.values(courses).sort((a, b) => a.name.localeCompare(b.name));
@@ -417,47 +415,69 @@ function renderSetup() {
     <div class="hc"><h2>Stop guessing.<br><em>Start scoring.</em></h2><p>GPS distances, hole maps, plays-like numbers, shot tracking and stats.</p>
     <div class="row"><button class="btn y" data-act="near" ${S.busy ? 'disabled' : ''}>Find courses near me</button></div></div></div>
   <div class="card"><h3>Search</h3>
-    <form id="searchF" class="row"><input id="q" placeholder="e.g. Whittlesea Golf Club" style="flex:1" autocomplete="off" enterkeyhint="search"><button class="btn" ${S.busy ? 'disabled' : ''}>Search</button></form>
-    ${S.msg ? `<p class="small" role="status">${S.busy ? '<span class="spin"></span>' : ''}${esc(S.msg)}</p>` : ''}
-    ${S.failed && !S.busy ? `<div class="row"><button class="btn y" data-act="retry">Try again</button><button class="btn alt" data-act="manualcourse">Map it myself</button></div>` : ''}
-    ${S.results.length ? `<div class="res" style="margin-top:12px">${S.results.map((x, i) => `<button data-act="pick" data-i="${i}"><span><b>${esc(x.name)}</b><span>${esc(x.sub || '')}${x.km != null ? `${x.sub ? ' · ' : ''}${x.km.toFixed(1)} km away` : ''}</span></span></button>`).join('')}</div>` : ''}
+    <form id="searchF" class="row"><input id="q" type="search" placeholder="Start typing a course name" style="flex:1" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" value="${esc(S.q || '')}"><button class="btn" ${S.busy ? 'disabled' : ''}>Search</button></form>
+    <div id="sres">${resultsHTML()}</div>
   </div>
   ${saved.length ? `<div class="card"><h3>Your courses</h3><div class="res">${saved.map(c => `<button data-act="usecourse" data-id="${esc(c.id)}"><span style="flex:1"><b>${esc(c.name)}</b><span>${mappedCount(c)} of ${c.holes.length} holes mapped · works offline</span>${meter(mappedCount(c), c.holes.length)}</span></button>`).join('')}</div></div>` : ''}
   <div class="card"><h3>Just keep score</h3><form id="quickF" class="row"><input id="qn" placeholder="Course name" style="flex:1" required><button class="btn alt">Start</button></form>
   <p class="small">No map needed. You can still map greens on the satellite photo during the round.</p></div>`;
 }
 async function findNear() {
-  setup.busy = true; setup.msg = 'Finding your location…'; renderSetup();
+  setup.busy = true; setup.results = []; setup.msg = 'Finding your location…'; renderResults();
   const p = await new Promise(res => navigator.geolocation ? navigator.geolocation.getCurrentPosition(x => res([x.coords.latitude, x.coords.longitude]), () => res(null), {enableHighAccuracy: false, timeout: 15000, maximumAge: 60000}) : res(null));
-  if (!p) { setup.busy = false; setup.msg = 'Couldn’t get your location. Allow location for this site, or search by name.'; renderSetup(); return; }
-  setup.msg = 'Looking for golf courses nearby…'; renderSetup();
+  if (!p) { setup.busy = false; setup.msg = 'Couldn’t get your location. Allow location for this site, or search by name.'; renderResults(); return; }
+  setup.msg = 'Looking for golf courses nearby…'; renderResults();
   try {
-    const j = await overpass(`[out:json][timeout:25];nwr["leisure"="golf_course"](around:30000,${p[0]},${p[1]});out center tags 40;`);
-    setup.results = (j.elements || []).map(e => { const c = e.center || {lat: e.lat, lon: e.lon}; return {type: e.type, id: e.id, name: (e.tags && e.tags.name) || 'Unnamed golf course', sub: (e.tags && (e.tags['addr:suburb'] || e.tags['addr:city'])) || '', lat: c.lat, lon: c.lon, km: dist(p, [c.lat, c.lon]) / 1000}; }).sort((a, b) => a.km - b.km).slice(0, 25);
+    prefs.lastPos = p; save();
+    const j = await overpass(`[out:json][timeout:20];nwr["leisure"="golf_course"](around:30000,${p[0]},${p[1]});out center bb tags 40;`, 25000);
+    setup.results = (j.elements || []).map(e => { const c = e.center || {lat: e.lat, lon: e.lon}, bd = e.bounds; return {type: e.type, id: e.id, name: (e.tags && e.tags.name) || 'Unnamed golf course', sub: (e.tags && (e.tags['addr:suburb'] || e.tags['addr:city'])) || '', lat: c.lat, lon: c.lon, bb: bd ? [bd.minlat, bd.minlon, bd.maxlat, bd.maxlon] : null, km: dist(p, [c.lat, c.lon]) / 1000}; }).sort((a, b) => a.km - b.km).slice(0, 25);
     setup.msg = setup.results.length ? '' : 'No golf courses found within 30 km.';
   } catch (e) { setup.msg = 'Couldn’t reach the map server. Check your signal and try again.'; }
-  setup.busy = false; renderSetup();
+  setup.busy = false; renderResults();
 }
-async function search(q) {
-  q = q.trim(); if (!q) return; setup.busy = true; setup.results = []; setup.msg = 'Searching…'; renderSetup();
+const biasPt = () => (pos && pos.pt) || prefs.lastPos || (Object.values(courses)[0] || {}).center || null;
+const ptype = t => ({N: 'node', W: 'way', R: 'relation'}[t] || null);
+function photon(q, n = 10) {
+  const b = biasPt();
+  return fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=${n}&osm_tag=leisure:golf_course${b ? `&lat=${b[0].toFixed(3)}&lon=${b[1].toFixed(3)}` : ''}`).then(r => r.json()).then(j => (j.features || []).map(f => { const p = f.properties || {}, c = f.geometry && f.geometry.coordinates, e = p.extent;
+    return {type: ptype(p.osm_type), id: p.osm_id, name: p.name || 'Golf course', sub: [p.city || p.district || p.county, p.state].filter(Boolean).join(', '), lat: c ? c[1] : null, lon: c ? c[0] : null, bb: e ? [e[3], e[0], e[1], e[2]] : null, size: e ? dist([e[3], e[0]], [e[1], e[2]]) / 1000 : 1, golf: true, km: b && c ? dist(b, [c[1], c[0]]) / 1000 : null}; }).filter(x => x.type && x.id && x.lat != null));
+}
+function nominatim(q) {
   const qq = /golf/i.test(q) ? q : q + ' golf';
-  const word = q.replace(/golf|club|course|country/gi, '').trim().replace(/[^\p{L}\p{N} ]/gu, '').split(/\s+/).filter(w => w.length > 2)[0] || '';
-  const near = pos ? pos.pt : (Object.values(courses)[0] || {}).center;
-  const nom = fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=15&q=${encodeURIComponent(qq)}`).then(r => r.json()).then(j => j.filter(x => x.osm_type && x.osm_id).map(x => ({type: x.osm_type, id: x.osm_id, name: x.name || x.display_name.split(',')[0], sub: x.display_name.split(',').slice(1, 3).join(',').trim(), lat: +x.lat, lon: +x.lon, size: bboxKm(x.boundingbox), golf: x.type === 'golf_course' || /golf/i.test(x.name || '')}))).catch(() => []);
-  const ovp = word ? overpass(`[out:json][timeout:25];nwr["leisure"="golf_course"]["name"~"${word}",i]${near ? `(around:200000,${near[0]},${near[1]})` : '(-44,112,-10,154)'};out center tags 20;`, 30000).then(j => (j.elements || []).map(e => { const c = e.center || {lat: e.lat, lon: e.lon}; return {type: e.type, id: e.id, name: (e.tags && e.tags.name) || 'Golf course', sub: (e.tags && (e.tags['addr:suburb'] || e.tags['addr:city'])) || 'Golf course', lat: c.lat, lon: c.lon, size: 1, golf: true}; })).catch(() => []) : Promise.resolve([]);
-  const [a, b] = await Promise.all([nom, ovp]);
-  const seen = new Set(), res = [...b, ...a].filter(x => x.size < 6 && !seen.has(x.type + x.id) && seen.add(x.type + x.id));
-  res.sort((x, y) => y.golf - x.golf); setup.results = res.slice(0, 15);
-  setup.msg = res.length ? '' : 'Nothing found. Try the club’s official name, or use “Find courses near me” at the course.';
-  setup.busy = false; renderSetup();
+  return fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=10&q=${encodeURIComponent(qq)}`).then(r => r.json()).then(j => j.filter(x => x.osm_type && x.osm_id).map(x => { const bb = x.boundingbox ? x.boundingbox.map(Number) : null; return {type: x.osm_type, id: x.osm_id, name: x.name || x.display_name.split(',')[0], sub: x.display_name.split(',').slice(1, 3).join(',').trim(), lat: +x.lat, lon: +x.lon, bb: bb ? [bb[0], bb[2], bb[1], bb[3]] : null, size: bboxKm(x.boundingbox), golf: x.type === 'golf_course' || /golf/i.test(x.name || '')}; }));
+}
+let searchSeq = 0, liveT2 = null;
+function mergeResults(list) { const seen = new Set(setup.results.map(x => x.type + x.id)); list.filter(x => x.size < 6 && !seen.has(x.type + x.id) && seen.add(x.type + x.id)).forEach(x => setup.results.push(x)); if (setup.results.some(x => x.golf)) setup.results = setup.results.filter(x => x.golf); setup.results.sort((a, b) => (b.golf - a.golf) || ((a.km ?? 9e9) - (b.km ?? 9e9))); setup.results = setup.results.slice(0, 15); }
+async function search(q, quick) {
+  q = (q || '').trim(); setup.q = q; if (q.length < 2) { setup.results = []; setup.msg = ''; renderResults(); return; }
+  const my = ++searchSeq; setup.results = []; setup.failed = null; setup.busy = true; setup.msg = 'Searching…'; renderResults();
+  const live = () => my === searchSeq; let failures = 0;
+  const add = p => p.then(list => { if (!live()) return; mergeResults(list); if (setup.results.length) setup.msg = ''; renderResults(); }).catch(() => { failures++; });
+  await Promise.all([add(photon(q)), quick ? Promise.resolve() : add(nominatim(q))]);
+  if (!live()) return;
+  if (!quick && !setup.results.length) {
+    const word = q.replace(/golf|club|course|country/gi, '').trim().replace(/[^\p{L}\p{N} ]/gu, '').split(/\s+/).filter(w => w.length > 2)[0] || '', b = biasPt();
+    if (word) { setup.msg = 'Searching the golf map…'; renderResults();
+      await add(overpass(`[out:json][timeout:20];nwr["leisure"="golf_course"]["name"~"${word}",i]${b ? `(around:150000,${b[0]},${b[1]})` : '(-44,112,-10,154)'};out center bb tags 20;`, 25000).then(j => (j.elements || []).map(e => { const c = e.center || {lat: e.lat, lon: e.lon}, bd = e.bounds; return {type: e.type, id: e.id, name: (e.tags && e.tags.name) || 'Golf course', sub: (e.tags && (e.tags['addr:suburb'] || e.tags['addr:city'])) || 'Golf course', lat: c.lat, lon: c.lon, bb: bd ? [bd.minlat, bd.minlon, bd.maxlat, bd.maxlon] : null, size: 1, golf: true, km: b ? dist(b, [c.lat, c.lon]) / 1000 : null}; }))); }
+  }
+  if (!live()) return;
+  setup.busy = false;
+  setup.msg = setup.results.length ? '' : failures >= (quick ? 1 : 2) ? 'Couldn’t reach the course search. Check your signal and try again.' : quick ? 'No match yet. Keep typing, or tap Search.' : 'No courses found. Try the club’s official name, or use “Find courses near me” at the course.';
+  renderResults();
 }
 async function loadCourse(m) {
-  setup.busy = true; setup.results = []; setup.msg = `Downloading the course map for ${m.name}. This can take 20 seconds…`; renderSetup();
+  setup.busy = true; setup.results = []; setup.msg = `Downloading the course map for ${m.name}…`; renderSetup();
   let els = [];
   const big = m.size && m.size > 4, rad = Math.round(Math.min(2500, Math.max(1300, (m.size || 1.3) * 600)));
   try {
-    if (m.type !== 'node' && !big) { const j = await overpass(`[out:json][timeout:90];${m.type}(${m.id});map_to_area->.a;(nwr["golf"](area.a);nwr["natural"="water"](area.a););out tags geom;`); els = j.elements || []; }
-    if (!els.some(e => e.tags && e.tags.golf)) { const j = await overpass(`[out:json][timeout:90];(nwr["golf"](around:${rad},${m.lat},${m.lon});nwr["natural"="water"](around:${rad},${m.lat},${m.lon}););out tags geom;`); els = j.elements || []; }
+    try {
+    if (m.bb && !big) { const pd = 0.0015, b = `${m.bb[0] - pd},${m.bb[1] - pd},${m.bb[2] + pd},${m.bb[3] + pd}`; const j = await overpass(`[out:json][timeout:25][bbox:${b}];(nwr["golf"];way["natural"="water"];);out tags geom;`, 35000); els = j.elements || []; }
+    else if (m.type !== 'node' && !big) { const j = await overpass(`[out:json][timeout:40];${m.type}(${m.id});map_to_area->.a;(nwr["golf"](area.a);way["natural"="water"](area.a););out tags geom;`, 30000); els = j.elements || []; }
+    } catch (e0) { els = []; }
+    if (!els.some(e => e.tags && e.tags.golf)) {
+      try { const j = await overpass(`[out:json][timeout:25];(nwr["golf"](around:${rad},${m.lat},${m.lon});way["natural"="water"](around:${rad},${m.lat},${m.lon}););out tags geom;`, 35000); els = j.elements || []; }
+      catch (e1) { setup.msg = 'Map server is slow. Trying a smaller area…'; renderResults(); const j = await overpass(`[out:json][timeout:25];nwr["golf"](around:1000,${m.lat},${m.lon});out tags geom;`, 35000); els = j.elements || []; }
+    }
   } catch (e) { setup.busy = false; setup.failed = m; setup.msg = e.message === 'busy' ? 'The free map server is busy right now. Try again in a minute, or map the course yourself as you play.' : 'Couldn’t download the course map. Check your signal and try again, or map it yourself as you play.'; renderSetup(); return; }
   setup.failed = null;
   const c = buildCourse(els, m), old = courses[c.id];
@@ -1054,13 +1074,14 @@ function reopen(id) { const d = document.querySelector(`details.club[data-id="${
 document.addEventListener('submit', e => {
   e.preventDefault(); const f = e.target;
   if (f.id === 'startF') return startRound();
-  if (f.id === 'searchF') return search($('#q').value);
+  if (f.id === 'searchF') { clearTimeout(liveT2); $('#q').blur(); return search($('#q').value); }
   if (f.id === 'rangeF') { const v = Number($('#rg-d').value), cl = $('#rg-club').value; if (!(v > 0)) return; const c = prefs.clubs.find(x => x.name === cl); if (!c) return; if (rangeS.club !== cl) rangeS = {club: cl, shots: []}; const m0 = Math.round(fromIn(v)); rangeS.shots.push(m0); c.shots.push(m0); if (c.shots.length > 40) c.shots.shift(); save(); $('#rg-d').value = ''; $('#rg-d').focus(); $('#rg-out').innerHTML = rangeOut(); return; }
   if (f.id === 'quickF') { const n = $('#qn').value.trim(); if (n) startRound(n); return; }
   const id = f.dataset.log; if (!id) return; const inp = f.querySelector('input'), v = Number(inp.value); if (!(v > 0)) return;
   const c = prefs.clubs.find(x => x.id === id); c.shots.push(Math.round(fromIn(v))); if (c.shots.length > 40) c.shots.shift(); save(); renderBag(); reopen(id); flash('Shot added');
 });
-document.addEventListener('input', e => { const k = e.target.dataset.pl; if (k) { pl[k] = Number(e.target.value); plOut(); }
+document.addEventListener('input', e => { if (e.target.id === 'q') { clearTimeout(liveT2); const v = e.target.value; setup.q = v; liveT2 = setTimeout(() => safe(() => search(v, true)), 350); return; }
+  const k = e.target.dataset.pl; if (k) { pl[k] = Number(e.target.value); plOut(); }
   if ((e.target.id === 'st-cr' || e.target.id === 'st-sl') && setup.courseId) { const c = courses[setup.courseId], N = c.holes.length, opts = N >= 18 ? [[0, 18], [0, 9], [9, 9]].concat(N > 18 ? [[18, N - 18]] : []) : [[0, N]], [st, n] = opts[setup.opt] || opts[0]; const par = sum(c.holes.slice(st, st + n).map(h => h.par)); const v = courseHcp(prefs.hcp, Number($('#st-cr').value), Number($('#st-sl').value), par, n < 18); if (v != null) $('#st-hcp').value = v; } });
 document.addEventListener('change', e => {
   const t = e.target, r = active();
@@ -1082,7 +1103,7 @@ document.addEventListener('change', e => {
 });
 
 /* ================= start ================= */
-const BUILD = '5';
+const BUILD = '6';
 { const mb = document.querySelector('meta[name=golfama-build]'); const hb = mb && mb.content;
   if (hb !== BUILD) { let tried = null; try { tried = sessionStorage.getItem('golfama.reload'); } catch (e) {}
     if (tried !== BUILD) { try { sessionStorage.setItem('golfama.reload', BUILD); } catch (e) {} if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.update())); setTimeout(() => location.reload(), 300); } } }
