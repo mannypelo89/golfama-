@@ -20,7 +20,7 @@ const defClubs = () => [['Driver',210],['3 wood',190],['5 hybrid',175],['5 iron'
 
 /* ================= storage ================= */
 const KEY = 'golfama.v2', CKEY = 'golfama.courses', EKEY = 'golfama.elev';
-let prefs = {hcp: 18, unit: 'm', clubs: defClubs(), activeId: null, track: true, layer: 'sat', wake: true, headUp: true, voice: false, autoHole: true, tips: false, name: '', lastBackup: 0};
+let prefs = {hcp: 18, unit: 'm', clubs: defClubs(), activeId: null, track: true, layer: 'sat', wake: true, headUp: true, voice: false, autoHole: true, tips: false, name: '', lastBackup: 0, gcaKey: '', gender: 'male', lastTee: {}};
 let rounds = [], courses = {}, elevC = {};
 function load() {
   try { const j = JSON.parse(localStorage.getItem(KEY) || '{}'); if (j.prefs) prefs = {...prefs, ...j.prefs}; if (Array.isArray(j.rounds)) rounds = j.rounds; } catch (e) {}
@@ -432,17 +432,24 @@ function renderSetup() {
       <p class="small">${mp === N ? 'GPS is ready for every hole.' : fg ? `<b>GPS works now.</b> The map shows ${fg} greens but not which hole each belongs to, so Golfama uses the green nearest you and learns the layout as you score each hole. If it picks the wrong green, just tap the right one.` : 'OpenStreetMap has no golf detail for this course yet. GPS still works: tap each green on the satellite photo as you reach it (Map hole), and it’s saved for every round after.'}</p></div>
     <form id="startF" class="card grid">
       <div style="grid-column:1/-1"><label>Holes</label><div class="seg" id="st-opt">${opts.map((o, i) => `<button type="button" data-opt="${i}" aria-pressed="${S.opt === i}">${o[2]}</button>`).join('')}</div></div>
-      <div><label for="st-tees">Tees</label><input id="st-tees" placeholder="e.g. Blue"></div>
+      ${teesBlock(c, S)}
       <div><label for="st-date">Date</label><input id="st-date" type="date" value="${today()}"></div>
-      <div><label for="st-cr">Course rating</label><input id="st-cr" type="number" step="0.1" inputmode="decimal" placeholder="e.g. 70.5" value="${esc((c.rating || {}).cr || '')}"></div>
-      <div><label for="st-sl">Slope</label><input id="st-sl" type="number" inputmode="numeric" placeholder="e.g. 128" value="${esc((c.rating || {}).sl || '')}"></div>
-      <div><label for="st-hcp">Playing handicap</label><input id="st-hcp" type="number" inputmode="numeric" step="1" value="${n < 18 ? Math.round(hc / 2) : hc}"></div>
-      <p class="small" style="grid-column:1/-1;margin:-4px 0 0">Course rating and slope are on the scorecard or the club’s slope chart. Add them and Golfama works out your playing handicap and tracks your handicap index. Your playing handicap sets net and Stableford scores.</p>
+      <div><label for="st-cr">Course rating</label><input id="st-cr" type="number" step="0.1" inputmode="decimal" placeholder="e.g. 70.5" value=""></div>
+      <div><label for="st-sl">Slope</label><input id="st-sl" type="number" inputmode="numeric" placeholder="e.g. 128" value=""></div>
+      <div><label for="st-hcp">Playing handicap</label><input id="st-hcp" type="number" inputmode="numeric" step="1" value="${n < 18 ? Math.round(hc / 2) : hc}"></div><p class="small" id="hcpnote" style="grid-column:1/-1;margin:-6px 0 0"></p>
+      <p class="small" style="grid-column:1/-1;margin:-4px 0 0">Your playing handicap sets net and Stableford scores. With rating and slope it’s worked out from your handicap index (${prefs.hcp}, set in Bag), and your index is tracked from your rounds.</p>
       <div style="grid-column:1/-1"><label>Playing with</label><div id="plist">${(S.players || []).map(p => prow(p.name, p.hcp)).join('')}</div><button type="button" class="btn alt" data-act="addp" style="margin-top:8px">Add a player</button></div>
       <div style="grid-column:1/-1" id="fmtw" ${(S.players || []).length ? '' : 'hidden'}><label>Game</label><div class="seg g4" id="st-fmt">${FMTS.map(([k, t]) => `<button type="button" data-fmt="${k}" aria-pressed="${(S.fmt || 'stroke') === k}">${t}</button>`).join('')}</div><p class="small">Match play is you against the first player you add, using handicaps.</p></div>
       <div style="grid-column:1/-1"><label class="tog"><input type="checkbox" id="st-track" ${prefs.track ? 'checked' : ''}> Track my shots with GPS</label></div>
       <div style="grid-column:1/-1" class="row"><button class="btn y" style="flex:1;font-size:18px">Tee off</button><button type="button" class="btn alt" data-act="back">Back</button></div>
     </form>`;
+    setTimeout(() => safe(() => {
+      if (setup.stage !== 'confirm' || setup.courseId !== c.id) return;
+      const tl = teeList(c);
+      if (tl.length) { const want = (prefs.lastTee || {})[c.id], k = setup.tee != null ? setup.tee : tl.findIndex(t => t.name === want); if (k >= 0) applyTee(c, k); else recalcHcp(); }
+      else if (prefs.gcaKey && !c.gca && !c.gcaNone && !setup.gcaBusy && !setup.gcaMsg && !setup.gcaList) gcaLink(c);
+      else { const m = (prefs.lastTee || {})[c.id], mem = m && (c.ratings || {})[m.toLowerCase()]; if (mem) { $('#st-tees').value = mem.name; $('#st-cr').value = mem.cr; $('#st-sl').value = mem.sl; } recalcHcp(); }
+    }), 0);
     return;
   }
   el.innerHTML = `<div class="hero">${HERO_SVG}<div class="brand"><img src="icon-192.png" alt=""><span>Golf<em>ama</em></span></div>
@@ -517,7 +524,7 @@ async function loadCourse(m) {
   const c = buildCourse(els, m), old = courses[c.id];
   if (old) c.holes.forEach((h, i) => { const o = old.holes[i]; if (!o) return; if (!h.green && o.green) { h.green = o.green; h.tee = h.tee || o.tee; h.hazards = h.hazards.length ? h.hazards : o.hazards; } h.par = o.par || h.par; h.si = o.si || h.si; });
   courses[c.id] = c; saveCourses(); c.holes.forEach(h => { if (h.tee) elevOf(h.tee); if (h.green) elevOf(h.green.center); });
-  setup.busy = false; setup.msg = ''; setup.courseId = c.id; setup.stage = 'confirm'; setup.opt = 0; renderSetup();
+  setup.busy = false; setup.msg = ''; setup.courseId = c.id; setup.stage = 'confirm'; setup.opt = 0; setup.tee = null; setup.gcaMsg = ''; setup.gcaList = null; renderSetup();
 }
 function startRound(quickName) {
   let r;
@@ -526,7 +533,8 @@ function startRound(quickName) {
   } else {
     const c = courses[setup.courseId], N = c.holes.length, opts = N >= 18 ? [[0, 18], [0, 9], [9, 9]].concat(N > 18 ? [[18, N - 18]] : []) : [[0, N]], [st, n] = opts[setup.opt] || opts[0];
     prefs.track = $('#st-track').checked;
-    const cr = Number($('#st-cr').value) || null, sl = Number($('#st-sl').value) || null; if (cr && sl) { c.rating = {cr, sl}; saveCourses(); }
+    const cr = Number($('#st-cr').value) || null, sl = Number($('#st-sl').value) || null, tn = $('#st-tees').value.trim();
+    if (cr && sl && tn && !c.gca) { c.ratings = c.ratings || {}; c.ratings[tn.toLowerCase()] = {name: tn, cr, sl}; prefs.lastTee = prefs.lastTee || {}; prefs.lastTee[c.id] = tn; saveCourses(); }
     const others = $$('#plist .prow').map(x => ({name: x.querySelector('.pn').value.trim(), hcp: Math.round(Number(x.querySelector('.ph').value) || 0)})).filter(p => p.name).slice(0, 3);
     r = {id: 'r' + uid(), date: $('#st-date').value || today(), created: new Date().toISOString(), course: c.name, courseId: c.id, start: st, tees: $('#st-tees').value.trim(), hcp: Math.round(Number($('#st-hcp').value) || 0), cr, slope: sl, holes: c.holes.slice(st, st + n).map(h => blankHole(h.par, h.si)), done: false};
     if (others.length) { r.players = [{name: prefs.name || 'You', hcp: r.hcp}, ...others]; r.fmt = setup.fmt || 'stroke'; r.holes.forEach(h => { h.ps = others.map(() => null); }); }
@@ -803,7 +811,12 @@ function renderBag() {
     <label class="tog"><input type="checkbox" id="set-auto" ${prefs.autoHole ? 'checked' : ''}> Switch holes when I reach the next tee</label>
     <label class="tog"><input type="checkbox" id="set-track" ${prefs.track ? 'checked' : ''}> Track shots with GPS</label>
     <label class="tog"><input type="checkbox" id="set-wake" ${prefs.wake ? 'checked' : ''}> Keep the screen on during a round</label></div>
-  <div class="card"><h3>Saved courses</h3>${cs.length ? cs.map(c => `<div class="lrow"><span><b>${esc(c.name)}</b><br><span class="small">${mappedCount(c)} of ${c.holes.length} holes mapped</span></span><span class="row"><button class="btn alt" data-act="sharecourse" data-id="${esc(c.id)}">Share</button>${c.osm ? `<button class="btn alt" data-act="refresh" data-id="${esc(c.id)}">Update</button>` : ''}<button class="btn ${armed === c.id ? 'warn' : 'alt'}" data-act="rmcourse" data-id="${esc(c.id)}">${armed === c.id ? 'Tap again' : 'Remove'}</button></span></div>`).join('') : '<p class="small">Courses you play are saved here so they work without signal.</p>'}
+  <div class="card"><h3>Tee ratings</h3><p class="small">Fill in tees, course rating, slope, par and stroke index automatically from GolfCourseAPI.com. It’s free: sign up with your email, copy your API key, and paste it here. The key stays on this phone.</p>
+    <div class="row"><a class="btn alt" href="https://golfcourseapi.com" target="_blank" rel="noopener">Get a free key</a></div>
+    <label for="set-gca" style="margin-top:12px">Your API key</label><input id="set-gca" value="${esc(prefs.gcaKey || '')}" placeholder="Paste your key" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <label style="margin-top:12px">Show tees for</label><div class="seg">${[['male', 'Men'], ['female', 'Women']].map(([x, t]) => `<button data-act="gender" data-v="${x}" aria-pressed="${(prefs.gender || 'male') === x}">${t}</button>`).join('')}</div>
+    <p class="small">Free keys allow 35 look-ups a day. Each course uses two the first time, then it’s saved on your phone.</p></div>
+  <div class="card"><h3>Saved courses</h3>${cs.length ? cs.map(c => `<div class="lrow"><span><b>${esc(c.name)}</b><br><span class="small">${mappedCount(c)} of ${c.holes.length} holes mapped${c.gca ? ' · tee ratings saved' : ''}</span></span><span class="row"><button class="btn alt" data-act="sharecourse" data-id="${esc(c.id)}">Share</button>${c.osm ? `<button class="btn alt" data-act="refresh" data-id="${esc(c.id)}">Update</button>` : ''}<button class="btn ${armed === c.id ? 'warn' : 'alt'}" data-act="rmcourse" data-id="${esc(c.id)}">${armed === c.id ? 'Tap again' : 'Remove'}</button></span></div>`).join('') : '<p class="small">Courses you play are saved here so they work without signal.</p>'}
     <p class="small">“Share” sends your map, notes and all, to a mate. “Update” downloads the latest OpenStreetMap data and keeps the greens you mapped yourself.</p>
     <label class="btn alt" style="margin:0;color:var(--ink);font-size:16px">Add a course file<input type="file" id="importf" accept=".json,application/json" hidden></label></div>
   <div class="card"><h3>Your data</h3>${rounds.length >= 3 && Date.now() - (prefs.lastBackup || 0) > 30 * 864e5 ? `<p class="nudge">${prefs.lastBackup ? 'It’s been over a month since your last backup.' : 'You haven’t backed up yet.'} Your rounds only live on this phone.</p>` : ''}<p class="small">Everything stays on this phone. Save a backup to iCloud Drive (choose <b>Save to Files</b>), then restore it on a new phone.</p>
@@ -998,6 +1011,68 @@ function showTips() {
 let rangeS = {club: '', shots: []};
 function rangeOut() { if (!rangeS.shots.length) return ''; const c = prefs.clubs.find(x => x.name === rangeS.club), a = sum(rangeS.shots) / rangeS.shots.length; return `<div class="shots" style="margin-top:10px">${rangeS.shots.map(v => `<span class="chipv">${show(v)}</span>`).join('')}</div><p class="small">${esc(rangeS.club)}: ${rangeS.shots.length} ball${rangeS.shots.length > 1 ? 's' : ''}, averaging <b>${show(a)} ${U()}</b>${c ? ` · bag average now ${show(clubDist(c))} ${U()}` : ''} <button class="btn alt" style="min-height:34px;padding:2px 10px;margin-left:6px" data-act="rgclear">New session</button></p>`; }
 
+/* ================= tee ratings ================= */
+const setupOpts = c => { const N = c.holes.length; return N >= 18 ? [[0, 18], [0, 9], [9, 9]].concat(N > 18 ? [[18, N - 18]] : []) : [[0, N]]; };
+function recalcHcp() {
+  const c = courses[setup.courseId]; if (!c || !$('#st-hcp')) return; const [st, n] = setupOpts(c)[setup.opt] || setupOpts(c)[0];
+  const par = sum(c.holes.slice(st, st + n).map(h => h.par)), cr = Number(($('#st-cr') || {}).value), sl = Number(($('#st-sl') || {}).value);
+  const v = courseHcp(prefs.hcp, cr, sl, par, n < 18); const hc = Math.round(prefs.hcp);
+  $('#st-hcp').value = v != null ? v : n < 18 ? Math.round(hc / 2) : hc;
+  const note = $('#hcpnote'); if (note) note.textContent = v != null ? `From your ${prefs.hcp} index: ${prefs.hcp} × ${sl} ÷ 113 ${cr - par >= 0 ? '+' : '−'} ${Math.abs(r1(cr - par))} (rating minus par)${n < 18 ? ', halved for 9 holes' : ''}.` : '';
+}
+async function gca(path) {
+  const k = (prefs.gcaKey || '').trim(); if (!k) throw new Error('nokey');
+  let r; try { r = await fetch('https://api.golfcourseapi.com' + path, {headers: {Authorization: 'Key ' + k}}); } catch (e) { throw new Error('blocked'); }
+  if (r.status === 401 || r.status === 403) throw new Error('badkey'); if (r.status === 429) throw new Error('limit'); if (!r.ok) throw new Error('http');
+  return r.json();
+}
+const gcaErr = e => ({blocked: 'Couldn’t reach the ratings service (no signal, or it doesn’t accept requests from web apps). Enter the numbers from the scorecard and Golfama remembers them.', badkey: 'Your ratings key wasn’t accepted. Check it in Bag › Settings.', limit: 'Your free ratings key has hit today’s limit. Try again tomorrow, or enter the numbers from the scorecard.'}[e.message] || 'Couldn’t get tee ratings right now. Enter the numbers from the scorecard.');
+async function gcaLink(c) {
+  setup.gcaBusy = true; setup.gcaMsg = 'Looking up tees and ratings…'; setup.gcaList = null; renderSetup();
+  try {
+    const q = c.name.replace(/\b(golf|country|club|course|links|resort|public|the)\b/gi, ' ').replace(/[^\p{L}\p{N} ]/gu, ' ').replace(/\s+/g, ' ').trim() || c.name;
+    const j = await gca('/v1/search?search_query=' + encodeURIComponent(q));
+    const list = (j.courses || []).map(x => { const L0 = x.location || {}; return {id: x.id, name: [x.club_name, x.course_name].filter((v, i, a) => v && a.indexOf(v) === i).join(' · '), sub: [L0.city, L0.state, L0.country].filter(Boolean).join(', '), km: L0.latitude != null && c.center && c.center[0] ? dist(c.center, [L0.latitude, L0.longitude]) / 1000 : null}; }).sort((a, b) => (a.km ?? 9e9) - (b.km ?? 9e9));
+    const near = list.filter(x => x.km != null && x.km < 6);
+    if (near.length === 1) { await gcaLoad(c, near[0].id); return; }
+    if (!list.length) { c.gcaNone = true; saveCourses(); setup.gcaBusy = false; setup.gcaMsg = 'This course isn’t in the ratings database. Enter the rating and slope from the scorecard once, and Golfama remembers them for these tees.'; renderSetup(); return; }
+    setup.gcaBusy = false; setup.gcaList = (near.length ? near : list).slice(0, 8); setup.gcaMsg = 'Which one is your course?'; renderSetup();
+  } catch (e) { setup.gcaBusy = false; setup.gcaMsg = gcaErr(e); renderSetup(); }
+}
+async function gcaLoad(c, id) {
+  setup.gcaBusy = true; setup.gcaMsg = 'Getting the tees…'; setup.gcaList = null; renderSetup();
+  try {
+    const j = await gca('/v1/courses/' + encodeURIComponent(id)), x = j.course || j, T = x.tees || {};
+    const mt = v => v ? Math.round(v * 0.9144) : null;
+    const slim = t => ({name: t.tee_name || 'Tees', cr: t.course_rating, sl: t.slope_rating, par: t.par_total, m: t.total_meters || mt(t.total_yards), n: t.number_of_holes, fcr: t.front_course_rating, fsl: t.front_slope_rating, bcr: t.back_course_rating, bsl: t.back_slope_rating, holes: (t.holes || []).map(h => ({par: h.par, si: h.handicap, m: h.meters || mt(h.yardage)}))});
+    c.gca = {id, name: [x.club_name, x.course_name].filter((v, i, a) => v && a.indexOf(v) === i).join(' · '), male: (T.male || []).map(slim).filter(t => t.cr && t.sl), female: (T.female || []).map(slim).filter(t => t.cr && t.sl)};
+    saveCourses(); setup.gcaMsg = c.gca.male.length + c.gca.female.length ? '' : 'No rated tees listed for this course. Enter them from the scorecard.';
+  } catch (e) { setup.gcaMsg = gcaErr(e); }
+  setup.gcaBusy = false; renderSetup();
+}
+function teeList(c) { const g = c.gca; if (!g) return []; const want = prefs.gender || 'male', other = want === 'male' ? 'female' : 'male'; return (g[want].length ? g[want] : g[other]).map((t, i) => ({...t, i})); }
+function applyTee(c, i) {
+  const t = teeList(c)[i]; if (!t) return; setup.tee = i; prefs.lastTee = prefs.lastTee || {}; prefs.lastTee[c.id] = t.name; save();
+  const [st, n] = setupOpts(c)[setup.opt] || setupOpts(c)[0];
+  let cr = t.cr, sl = t.sl;
+  if (n < 18) { if (st === 0 && t.fcr && t.fsl) { cr = t.fcr; sl = t.fsl; } else if (st >= 9 && t.bcr && t.bsl) { cr = t.bcr; sl = t.bsl; } else if (t.n === 18) cr = r1(t.cr / 2); }
+  $('#st-tees').value = t.name; $('#st-cr').value = cr; $('#st-sl').value = sl;
+  if (t.holes.length) { t.holes.forEach((h, k) => { const ch0 = c.holes[k]; if (!ch0) return; if (h.par) ch0.par = h.par; if (h.si) ch0.si = h.si; if (h.m) ch0.len = h.m; }); saveCourses(); }
+  $$('#teel button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.tee === i));
+  recalcHcp();
+}
+function teesBlock(c, S) {
+  const tl = teeList(c);
+  if (tl.length) return `<div style="grid-column:1/-1"><label>Tees <span style="font-weight:500">· ${esc(c.gca.name)}</span></label><div class="teel" id="teel">${tl.map(t => `<button type="button" data-tee="${t.i}" aria-pressed="${S.tee === t.i}"><b>${esc(t.name)}</b><span>${t.m ? t.m.toLocaleString() + ' m · ' : ''}par ${t.par || '–'} · ${t.cr} / ${t.sl}</span></button>`).join('')}</div><input type="hidden" id="st-tees" value=""></div>`;
+  const mem = Object.values(c.ratings || {});
+  return `<div style="grid-column:1/-1"><label for="st-tees">Tees</label><input id="st-tees" placeholder="e.g. Blue" autocomplete="off">
+    ${mem.length ? `<div class="aims" style="margin:8px 0 0">${mem.map(m => `<button type="button" class="tm" data-tmem="${esc(m.name)}"><b>${esc(m.name)}</b> ${m.cr} / ${m.sl}</button>`).join('')}</div>` : ''}
+    ${S.gcaMsg ? `<p class="small">${S.gcaBusy ? '<span class="spin"></span>' : ''}${esc(S.gcaMsg)}</p>` : ''}
+    ${S.gcaList ? `<div class="res">${S.gcaList.map(x => `<button type="button" data-act="gcapick" data-id="${esc(x.id)}"><span><b>${esc(x.name)}</b><span>${esc(x.sub)}${x.km != null ? ` · ${x.km.toFixed(1)} km away` : ''}</span></span></button>`).join('')}</div>` : ''}
+    ${prefs.gcaKey && !S.gcaBusy && !S.gcaList && !c.gca ? `<button type="button" class="btn alt" data-act="gcalink" style="margin-top:8px">Look up tees and ratings</button>` : ''}
+    ${!prefs.gcaKey && !mem.length ? `<p class="small">Want tees, ratings and slope filled in for you? Add a free key in Bag › Settings › Tee ratings.</p>` : ''}</div>`;
+}
+
 /* ================= safety net ================= */
 let lastErr = 0;
 function report(e) { try { console.error(e); } catch (x) {} if (Date.now() - lastErr > 4000) { lastErr = Date.now(); flash('Something went wrong: ' + ((e && e.message) || e) + '. Your round is saved.'); } }
@@ -1042,13 +1117,19 @@ $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-ta
 document.addEventListener('click', e => safe(() => onClick(e)));
 function onClick(e) {
   const fb = e.target.closest('[data-fmt]'); if (fb) { setup.fmt = fb.dataset.fmt; $$('#st-fmt button').forEach(b => b.setAttribute('aria-pressed', b === fb)); return; }
-  const o = e.target.closest('[data-opt]'); if (o) { setup.opt = +o.dataset.opt; $$('#st-opt button').forEach(b => b.setAttribute('aria-pressed', b === o)); const n = (courses[setup.courseId].holes.length >= 18 ? [18, 9, 9, 9] : [courses[setup.courseId].holes.length])[setup.opt]; const hc = Math.round(prefs.hcp); $('#st-hcp').value = n < 18 ? Math.round(hc / 2) : hc; return; }
+  const o = e.target.closest('[data-opt]'); if (o) { setup.opt = +o.dataset.opt; $$('#st-opt button').forEach(b => b.setAttribute('aria-pressed', b === o)); const c = courses[setup.courseId]; if (setup.tee != null && teeList(c).length) applyTee(c, setup.tee); else recalcHcp(); return; }
+  const tb = e.target.closest('[data-tee]'); if (tb) { applyTee(courses[setup.courseId], +tb.dataset.tee); return; }
+  const tmb = e.target.closest('[data-tmem]'); if (tmb) { const c = courses[setup.courseId], m = (c.ratings || {})[tmb.dataset.tmem.toLowerCase()]; if (m) { $('#st-tees').value = m.name; $('#st-cr').value = m.cr; $('#st-sl').value = m.sl; recalcHcp(); } return; }
   const b = e.target.closest('[data-act]'); if (!b) return;
   const act = b.dataset.act, r = active(), h = r && r.holes[cur];
   if (!['discard', 'del', 'rmclub', 'rmcourse', 'mdiscard'].includes(act)) armed = null;
   switch (act) {
     case 'mx': closeMenu(); break;
     case 'tips': showTips(); break;
+    case 'gcalink': gcaLink(courses[setup.courseId]); break;
+    case 'gcapick': gcaLoad(courses[setup.courseId], b.dataset.id); break;
+    case 'gender': prefs.gender = b.dataset.v; save(); renderBag(); break;
+    case 'gcaforget': { const c = courses[b.dataset.id]; if (c) { delete c.gca; delete c.gcaNone; saveCourses(); flash('Tee ratings cleared for ' + c.name); renderBag(); } break; }
     case 'mmap': closeMenu(); $('#bEdit').click(); break;
     case 'mlayer': closeMenu(); $('#bLayer').click(); break;
     case 'tipsok': prefs.tips = true; save(); closeMenu(); break;
@@ -1068,7 +1149,7 @@ function onClick(e) {
     case 'manualcourse': { const f = setup.failed; if (!f) break; const id = 'm' + f.type[0] + f.id; if (!courses[id]) courses[id] = {id, name: f.name, osm: null, center: [+f.lat, +f.lon], holes: PARS.map((p, k) => ({par: p, si: SIS[k], tee: null, path: null, green: null, hazards: [], fair: []})), feat: {greens: [], bunk: [], water: []}, fetched: today()}; saveCourses(); setup.failed = null; setup.msg = ''; setup.courseId = id; setup.stage = 'confirm'; setup.opt = 0; renderSetup(); break; }
     case 'near': findNear(); break;
     case 'pick': loadCourse(setup.results[+b.dataset.i]); break;
-    case 'usecourse': setup.courseId = b.dataset.id; setup.stage = 'confirm'; setup.opt = 0; renderSetup(); break;
+    case 'usecourse': setup.courseId = b.dataset.id; setup.stage = 'confirm'; setup.opt = 0; setup.tee = null; setup.gcaMsg = ''; setup.gcaList = null; renderSetup(); break;
     case 'back': setup.stage = 'pick'; renderSetup(); break;
     case 'goto': goHole(+b.dataset.i); break;
     case 'inc': case 'dec': bump(h, b.dataset.k, act === 'inc' ? 1 : -1); if (b.dataset.k === 'strokes' && h.strokes != null) commitAuto(r, cur); save(); renderPanel(); renderHoleInfo(); break;
@@ -1103,7 +1184,7 @@ function onClick(e) {
     case 'backup': prefs.lastBackup = Date.now(); save(); shareFile(backupFile(), 'Golfama backup'); break;
   }
 }
-function renderHoleInfo() { const r = active(); if (!r) return; const h = r.holes[cur], s = summ(r); $('#hInfo').innerHTML = `<b>Hole ${(r.start || 0) + cur + 1}</b><span>Par ${h.par} · ${s.n ? `${tp(s.toPar)} thru ${s.n}` : 'SI ' + (h.si || '–')}</span>`; $('#hPrev').disabled = cur === 0; $('#hNext').disabled = cur === r.holes.length - 1; }
+function renderHoleInfo() { const r = active(); if (!r) return; const h = r.holes[cur], s = summ(r); const ln = (chRaw(r, cur) || {}).len; $('#hInfo').innerHTML = `<b>Hole ${(r.start || 0) + cur + 1}</b><span>Par ${h.par}${ln ? ' · ' + show(ln) + ' ' + U() : ''} · ${s.n ? `${tp(s.toPar)} thru ${s.n}` : 'SI ' + (h.si || '–')}</span>`; $('#hPrev').disabled = cur === 0; $('#hNext').disabled = cur === r.holes.length - 1; }
 function reopen(id) { const d = document.querySelector(`details.club[data-id="${id}"]`); if (d) d.open = true; }
 document.addEventListener('submit', e => {
   e.preventDefault(); const f = e.target;
@@ -1116,12 +1197,14 @@ document.addEventListener('submit', e => {
 });
 document.addEventListener('input', e => { if (e.target.id === 'q') { clearTimeout(liveT2); const v = e.target.value; setup.q = v; liveT2 = setTimeout(() => safe(() => search(v, true)), 350); return; }
   const k = e.target.dataset.pl; if (k) { pl[k] = Number(e.target.value); plOut(); }
-  if ((e.target.id === 'st-cr' || e.target.id === 'st-sl') && setup.courseId) { const c = courses[setup.courseId], N = c.holes.length, opts = N >= 18 ? [[0, 18], [0, 9], [9, 9]].concat(N > 18 ? [[18, N - 18]] : []) : [[0, N]], [st, n] = opts[setup.opt] || opts[0]; const par = sum(c.holes.slice(st, st + n).map(h => h.par)); const v = courseHcp(prefs.hcp, Number($('#st-cr').value), Number($('#st-sl').value), par, n < 18); if (v != null) $('#st-hcp').value = v; } });
+  if ((e.target.id === 'st-cr' || e.target.id === 'st-sl') && setup.courseId) recalcHcp();
+  if (e.target.id === 'st-tees' && setup.courseId) { const c = courses[setup.courseId], m = (c.ratings || {})[e.target.value.trim().toLowerCase()]; if (m) { $('#st-cr').value = m.cr; $('#st-sl').value = m.sl; recalcHcp(); } } });
 document.addEventListener('change', e => {
   const t = e.target, r = active();
   if (t.id === 'h-si' && r) { const v = Math.round(Number(t.value)); r.holes[cur].si = v >= 1 && v <= 27 ? v : null; const c = ch(r, cur); if (c && r.holes[cur].si) { c.si = r.holes[cur].si; saveCourses(); } save(); renderPanel(); renderHoleInfo(); }
   else if (t.id === 'h-club' && r) { r.holes[cur].club = t.value; save(); }
   else if (t.id === 'h-note' && r) { const c = ensureCourseHole(r); c.note = t.value.trim().slice(0, 200); saveCourses(); renderMapOverlays(); flash('Note saved'); }
+  else if (t.id === 'set-gca') { prefs.gcaKey = t.value.trim(); save(); Object.values(courses).forEach(c => { delete c.gcaNone; }); saveCourses(); flash(prefs.gcaKey ? 'Key saved. Tees will be looked up when you start a round.' : 'Key removed'); }
   else if (t.id === 'set-name') { prefs.name = t.value.trim().slice(0, 20); save(); }
   else if (t.id === 'set-headup') { prefs.headUp = t.checked; save(); flash(t.checked ? 'Hole-up map on' : 'North-up map on'); }
   else if (t.id === 'set-voice') { prefs.voice = t.checked; save(); if (t.checked) speakNow('Distances will be read out on each new hole.'); }
@@ -1137,7 +1220,7 @@ document.addEventListener('change', e => {
 });
 
 /* ================= start ================= */
-const BUILD = '7';
+const BUILD = '8';
 { const mb = document.querySelector('meta[name=golfama-build]'); const hb = mb && mb.content;
   if (hb !== BUILD) { let tried = null; try { tried = sessionStorage.getItem('golfama.reload'); } catch (e) {}
     if (tried !== BUILD) { try { sessionStorage.setItem('golfama.reload', BUILD); } catch (e) {} if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.update())); setTimeout(() => location.reload(), 300); } } }

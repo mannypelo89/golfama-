@@ -7,7 +7,7 @@
 <meta name="description" content="Golfama: free golf GPS, hole maps, plays-like distances, shot tracking, scoring and stats.">
 <meta name="theme-color" content="#060f0a">
 <meta name="color-scheme" content="dark">
-<meta name="golfama-build" content="7">
+<meta name="golfama-build" content="8">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -200,6 +200,10 @@ textarea{width:100%;font-size:16px;padding:12px 14px;border:1px solid var(--line
 .sgb i{position:absolute;top:0;bottom:0;border-radius:6px}
 .nudge{background:rgba(255,90,78,.12);border:1px solid rgba(255,90,78,.35);border-radius:12px;padding:10px 12px;font-size:14px;font-weight:600;margin:0 0 8px}
 .chipv{display:inline-block;background:var(--s2);border:1px solid var(--line);border-radius:999px;padding:4px 12px;font:700 17px "Barlow Condensed",sans-serif}
+.teel{display:grid;gap:8px}.teel button{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;border:1px solid var(--line);background:var(--s2);border-radius:14px;padding:12px 14px;min-height:56px}
+.teel button b{font-size:17px}.teel button span{font-size:13px;color:var(--mute);text-align:right}
+.teel button[aria-pressed=true]{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc);background:rgba(255,212,71,.08)}
+.tm{border:1px solid var(--line);background:var(--s2);border-radius:999px;padding:6px 12px;font-size:13px;color:var(--mute)}.tm b{color:var(--ink)}
 /* round menu */
 .modal{position:fixed;inset:0;z-index:2600;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;padding:12px 12px calc(12px + env(safe-area-inset-bottom))}
 .mbox{width:100%;max-width:460px;background:var(--s1);border:1px solid var(--line2);border-radius:24px;padding:20px}
@@ -363,6 +367,6 @@ details.club .in{padding:4px 2px 16px;display:grid;gap:10px}
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js"></script>
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>
